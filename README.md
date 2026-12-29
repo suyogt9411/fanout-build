@@ -259,7 +259,7 @@ Full procedure: [SKILL.md](SKILL.md). Per-host commands, stop semantics and the 
 
 ```bash
 python -I scripts/fan.py selftest       # 60 assertions over the engine
-python -I scripts/hosts.py selftest     # 353 assertions over the adapter, on the mock host — no vendor binary needed
+python -I scripts/hosts.py selftest     # 357 assertions over the adapter, on the mock host — no vendor binary needed
 python -I scripts/watch.py check        # 66 assertions: docs vs code, no invented surface
 python -I scripts/jar.py                # contrast sweep, AA on every hue
 bash tools/install.sh --target claude --dry   # PLAN lines + NOTE dry-run-wrote-nothing
@@ -275,7 +275,14 @@ prints the two steps it will not do for you: create the GitHub repository, and p
 All of the above run in CI on every push and PR, across Python 3.10/3.12/3.13, including an
 end-to-end `--host mock` loop (init → task → plan → launch → reap → done → fold), `tools/demo.py
 --no-shots` (the run the pictures above came from, with all three refusals asserted), and the
-installer dry run; CI installs no host binary and needs no browser. `watch.py check` is the one that keeps the docs honest: it
+installer dry run; CI installs no host binary and needs no browser.
+
+CI runs on `ubuntu-latest` while the engine was written on Windows, which is the point of it: the
+first public run failed three assertions that were green locally, and they turned out to be POSIX
+defects — `/proc` keeps an entry for an unreaped zombie so `stop` escalated signals at a dead
+process, and `launch --dry` only kept its "wrote nothing" contract where the host binary happened to
+be installed. Both are fixed and now asserted on every platform (`FANOUT_BIN_<HOST>` points the
+adapter at a path that does not exist to force the absent-host leg). `watch.py check` is the one that keeps the docs honest: it
 fails if `SKILL.md` or `references/monitor.md` claims an op, a report kind, a route, a percent
 floor or a DOM hook the code does not have.
 
