@@ -1,14 +1,14 @@
 {
   "name": "fanout-build",
   "displayName": "Fan-out Build",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Split a large task into independent temporary chat sessions, fold each worker's on-disk handoff back into the main chat, then archive the sessions.",
   "author": {
     "name": "Suyog",
-    "url": "https://github.com/suyogtupe94-alt"
+    "url": "https://github.com/suyogt9411"
   },
-  "homepage": "https://github.com/suyogtupe94-alt/fanout-build",
-  "repository": "https://github.com/suyogtupe94-alt/fanout-build",
+  "homepage": "https://github.com/suyogt9411/fanout-build",
+  "repository": "https://github.com/suyogt9411/fanout-build",
   "license": "MIT",
   "keywords": [
     "fan-out",
@@ -18,6 +18,6 @@
     "parallel-agents",
     "agent-skills"
   ],
-  "supportUrl": "https://github.com/suyogtupe94-alt/fanout-build/issues",
+  "supportUrl": "https://github.com/suyogt9411/fanout-build/issues",
   "skills": "./skills/"
 }

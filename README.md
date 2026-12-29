@@ -124,7 +124,7 @@ frontmatter `name`, so copy the four pieces — not the whole repo. A `.claude-p
 `.qoder/skills/<folder>/`.
 
 ```bash
-gh repo clone suyogtupe94-alt/fanout-build ~/src/fanout-build   # or git clone the repo there
+gh repo clone suyogt9411/fanout-build ~/src/fanout-build   # or git clone the repo there
 mkdir -p ~/.qoder/skills/fanout-build
 cd ~/src/fanout-build && cp -r SKILL.md references scripts ~/.qoder/skills/fanout-build/
 python -I ~/.qoder/skills/fanout-build/scripts/fan.py selftest    # SELFTEST pass=60 fail=0
@@ -142,7 +142,7 @@ Personal `~/.claude/skills/fanout-build/SKILL.md`, project `.claude/skills/fanou
 `~/.claude/skills/`, so that one folder covers Claude Code and part of Cursor.
 
 ```bash
-claude plugin marketplace add suyogtupe94-alt/fanout-build
+claude plugin marketplace add suyogt9411/fanout-build
 claude plugin install fanout-build@fanout-build
 claude plugin validate .        # the authority on the manifests — run it before pushing
 ```
@@ -171,7 +171,7 @@ skill folder.
 ### Any agent, by hand
 
 ```bash
-npx skills add suyogtupe94-alt/fanout-build          # reads SKILL.md at the repo root
+npx skills add suyogt9411/fanout-build          # reads SKILL.md at the repo root
 ```
 
 ## Use

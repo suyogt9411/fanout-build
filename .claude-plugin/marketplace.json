@@ -3,7 +3,7 @@
   "description": "Marketplace for the fanout-build skill: split a large task into independent short-lived agent sessions and fold their on-disk handoffs back.",
   "owner": {
     "name": "Suyog",
-    "url": "https://github.com/suyogtupe94-alt"
+    "url": "https://github.com/suyogt9411"
   },
   "plugins": [
     {

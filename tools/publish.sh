@@ -17,8 +17,13 @@ PY="${PYTHON:-python}"
 # The commit identity is the repo's, not the machine's: a global config often carries a personal
 # email, and a public repo's history is the worst place to publish it. With a handle set, the
 # GitHub noreply address is the default; GIT_AUTHOR_EMAIL still wins.
+# Prefer GitHub's canonical noreply form, `<id>+<login>@users.noreply.github.com`: it is anchored to
+# the numeric user id, so it survives a rename. The bare `<login>@...` form does not — a renamed
+# account stops matching the commits it authored under the old login, and they render unlinked.
+# Pass GH_ID=123456789 to get the durable address; this script never contacts GitHub, so it cannot
+# look the id up itself.
 if [ -n "$HANDLE" ]; then
-  EMAIL="${GIT_AUTHOR_EMAIL:-$HANDLE@users.noreply.github.com}"
+  EMAIL="${GIT_AUTHOR_EMAIL:-${GH_ID:+$GH_ID+}$HANDLE@users.noreply.github.com}"
   NAME="${GIT_AUTHOR_NAME:-$HANDLE}"
 else
   EMAIL="${GIT_AUTHOR_EMAIL:-$(git config user.email 2>/dev/null || echo unknown@example.com)}"
