@@ -46,9 +46,11 @@ The failure this replaces is not a slow agent. It is a capable agent that runs o
 The loop is `fan.py`, not a model call: 5 planned units, 3 dependency waves, `--max-parallel 3`,
 zero model calls, and under a minute on the author's Windows box — 4.9 s on a GitHub ubuntu-latest
 runner, re-measured by CI on every push. `docs/demo-stats.json` holds the run's own measurements and
-`tools/check_repo.py` refuses a doc that has fallen behind them. It is here instead of `/fork` — a fork inherits the history that filled the window —
-instead of a hand-written tmux script, which has nothing to fold and nothing to gate, and instead of
-one session editing 40 files, which has neither an ownership check nor a per-task gate.
+`tools/check_repo.py` refuses a doc that has fallen behind them.
+
+The mechanism is a folder of files rather than `/fork` — a fork inherits the history that filled the
+window — rather than a hand-written tmux script, which has nothing to fold and nothing to gate, and
+rather than one session editing 40 files, which has neither an ownership check nor a per-task gate.
 
 It will not make a bad split good and it does not review a worker's code; below 3 units one session
 is faster. `SKILL.md` says so and [Limits](#limits) keeps the honest list.
@@ -60,7 +62,8 @@ Every picture below comes out of one real run of the loop on a test sample, not 
 planned units in 3 waves), zero model calls, no network — and writes the run's own measurements into
 `demo-meta.json`; `--stats docs/demo-stats.json` copies them into the committed
 [docs/demo-stats.json](docs/demo-stats.json) that every byte count above is audited against (opt-in,
-because a Linux runner measures different bytes and a CI job must not rewrite a doc artifact). `python tools/make_docs_images.py` renders what that run left on disk:
+because a Linux runner measures different bytes and a CI job must not rewrite a doc artifact).
+`python tools/make_docs_images.py` renders what that run left on disk:
 `run.json`, `log.jsonl`, `FOLD.md` and four frames of the live board, with the four captions under
 `board-run.png` built out of that metadata rather than typed. Re-run those two commands and every
 number in the images moves with the run — and `tools/check_repo.py` fails if the README or a caption
