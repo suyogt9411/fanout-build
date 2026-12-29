@@ -349,6 +349,56 @@ def build_timeline(st, evts, meta, sp, peak):
     return svg(W, H, "".join(b))
 
 
+def ceiling_pct(here):
+    """The highest percent an in-flight card may show, read out of scripts/watch.py.
+
+    `watch.py` computes `pct = floor + (97.0 - floor) * min(1, elapsed/p50)`, so 97 is a constant in
+    an expression, not a name. The board caption quotes it, so it is parsed from the source instead
+    of being typed again here: a ceiling that moved while the caption did not is a caption lying
+    about a card. Falls back to 97 only when the file cannot be read at all.
+    """
+    src = os.path.join(os.path.dirname(here), "scripts", "watch.py")
+    try:
+        text = io.open(src, encoding="utf-8").read()
+    except OSError:
+        return 97
+    m = re.search(r"pct = floor \+ \((\d+(?:\.\d+)?) - floor\)", text)
+    return int(float(m.group(1))) if m else 97
+
+
+def board_captions(meta, cap=97):
+    """The four lines under docs/board-run.png, built from the demo run's own metadata.
+
+    These were string literals, and one survived a fixture change: the published tile said
+    "5 units" for a run that carries 7 task entries, and said "1 parked collision" for a task the
+    run records as `blocked` next to a separate `failed` one. Every number and id below is read
+    from `demo-meta.json` — which tools/demo.py fills from the engine's own PLAN / COLLISION /
+    done / DRIFT stdout — so the caption moves when the run moves and `tools/check_repo.py` fails
+    the two when they disagree.
+    """
+    c = meta.get("captions") or {}
+    pl = c.get("plan") or {}
+    col = c.get("collision") or {}
+    red = c.get("red_gate") or {}
+    s = meta.get("statuses") or {}
+    drift = ", ".join(c.get("drift") or []) or "%d task" % len(c.get("drift") or [])
+    units = pl.get("tasks", meta.get("units"))
+    waves = pl.get("waves", meta.get("planned_waves"))
+    park = col.get("b", "-")
+    return [
+        ("board-ready.png", "1 · planned: %s units, %s waves, %s parked on %s"
+         % (units, waves, park, col.get("file", "a shared file"))),
+        # the demo launches T03 with its two parents to fill the budget, so this frame is "workers in
+        # flight", not "wave 0" — the frame name is the file, the caption is the truth.
+        ("board-wave0.png", "2 · %s workers in flight: %s/%s slots, ceiling %d%%"
+         % (c.get("in_flight", "-"), c.get("in_flight", "-"),
+            pl.get("maxParallel", meta.get("max_parallel")), cap)),
+        ("board-drift.png", "3 · fold refused on DRIFT: %s green at close, red at fold" % drift),
+        ("board-final.png", "4 · closed: %s done, %s red gate (%s), %s parked (%s)"
+         % (s.get("done", 0), s.get("failed", 0), red.get("TASK", "-"), s.get("blocked", 0), park)),
+    ]
+
+
 def composite(src, dst, frames):
     from PIL import Image, ImageDraw, ImageFont
     tiles = []
@@ -481,12 +531,10 @@ def main():
             if not ok_:
                 print("WARN %s did not render: %s" % (name, " ".join(tail or [])))
 
-    n = composite(src, os.path.join(dst, "board-run.png"), [
-        ("board-ready.png", "1 · planned: 5 units, 3 waves, the parked collision"),
-        ("board-wave0.png", "2 · wave 0 in flight: 3/3 budget, nothing above 88%"),
-        ("board-drift.png", "3 · fold refused on DRIFT: the green close went red"),
-        ("board-final.png", "4 · closed: 5 done, 1 failed gate, 1 parked collision"),
-    ])
+    caps = board_captions(meta, ceiling_pct(HERE))
+    for name, cap in caps:
+        print("DOCS caption %s %d chars %s" % (name, len(cap), cap))
+    n = composite(src, os.path.join(dst, "board-run.png"), caps)
     if n:
         wrote.append(("board-run.png", n))
     for name, size in wrote:

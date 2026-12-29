@@ -38,6 +38,10 @@ SRC_EXT = (".md", ".py", ".json", ".yml", ".sh", ".ps1")
 FAN_FLAGS = {"--root", "--run", "--task", "--force", "--text", "--name"}
 GENERIC_FLAGS = {"-p", "-o", "-q", "-r", "-c", "-i", "-n", "-v", "-h", "--help", "--json", "--yes", "--dry-run"}
 INSTALL_REF = re.compile(r"\S*tools[/\\]install\.(?:sh|ps1)\S*")
+# Importing the docs generators below (to call their caption builder) must not leave a
+# tools/__pycache__ in a tree whose publish gate forbids exactly that.
+sys.dont_write_bytecode = True
+
 fails = []
 oks = []
 
@@ -371,6 +375,133 @@ def main():
         ok(60 <= kb <= 1900, "docs/fanout.gif is %.0f KB (a picture, and light enough for a README)" % kb)
     for rel in ("tools/host_probe.sh", "tools/make_docs_gif.py", "scripts/gif.js", "CONTRIBUTING.md"):
         ok(rel in (rd("README.md") or ""), "%s is listed in the README" % rel)
+
+    # --- the why-numbers, the board captions and the run they came from must be one fact -------
+    # The README sells the loop with measurements and docs/board-run.png labels its tiles with the
+    # same run. Both were hand-written once, which is how a published caption survived a fixture
+    # change and said "5 units" over a 7-entry run. Now tools/demo.py measures the run into
+    # docs/demo-stats.json, tools/make_docs_images.py builds the captions from it, and this band
+    # requires README == demo-stats.json == board_captions(meta) == the engine's own stdout.
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import make_docs_images as mdi                                              # noqa: E402
+    dsrc = rd("tools", "demo.py") or ""
+    ok('"docs", "demo-stats.json"' in dsrc,
+       "tools/demo.py mirrors the run metadata into docs/demo-stats.json, so the numbers survive a "
+       "gitignored out/")
+    ok('"captions": caps' in dsrc and "DEMO FAIL the engine never printed" in dsrc,
+       "tools/demo.py refuses to write a metadata file whose caption inputs the engine never printed")
+    fixture = len(re.findall(r'^    \("(T\d+)",', dsrc, re.M))
+    stats = json.loads(rd("docs", "demo-stats.json") or "{}")
+    need = ("units", "tasks", "planned_waves", "max_parallel", "model_calls", "seconds", "statuses",
+            "host", "fold_bytes", "fold_per_task", "handoff_avg", "handoff_max", "handoff_files",
+            "log_lines", "captions")
+    miss = [k for k in need if k not in stats]
+    ok(not miss, "docs/demo-stats.json carries every key the docs cite (%s)" % (",".join(miss) or "none"))
+    pl = (stats.get("captions") or {}).get("plan") or {}
+    col = (stats.get("captions") or {}).get("collision") or {}
+    redg = (stats.get("captions") or {}).get("red_gate") or {}
+    inf = (stats.get("captions") or {}).get("in_flight")
+    dr = (stats.get("captions") or {}).get("drift") or []
+    stt = stats.get("statuses") or {}
+    # structural counts are exact: same fixture, same engine, on any OS
+    ok(stats.get("units") == fixture and fixture > 0,
+       "demo-stats units=%s equals the %d TASKS entries in tools/demo.py" % (stats.get("units"), fixture))
+    ok(int(pl.get("tasks", -1)) == stats.get("units"),
+       "the engine's own PLAN line said tasks=%s for a %d-unit fixture" % (pl.get("tasks"), stats.get("units") or 0))
+    ok(int(pl.get("waves", -1)) == stats.get("planned_waves"),
+       "PLAN waves=%s equals the %s planned wave buckets" % (pl.get("waves"), stats.get("planned_waves")))
+    ok(int(pl.get("maxParallel", -1)) == stats.get("max_parallel"),
+       "PLAN maxParallel=%s equals run.json maxParallel=%s" % (pl.get("maxParallel"), stats.get("max_parallel")))
+    ok(sum(stt.values()) == stats.get("tasks"),
+       "statuses %s add up to %s task entries" % (stt, stats.get("tasks")))
+    ok(stt.get("blocked", 0) >= 1 and stt.get("failed", 0) >= 1 and stt.get("done", 0) >= 1,
+       "the run still shows all three gates: done=%s blocked=%s failed=%s"
+       % (stt.get("done"), stt.get("blocked"), stt.get("failed")))
+    ok(stats.get("handoff_files") == stats.get("tasks") - stt.get("blocked", 0),
+       "%d handoff files for %d entries minus %d parked before dispatch"
+       % (stats.get("handoff_files"), stats.get("tasks"), stt.get("blocked", 0)))
+    # byte figures are measured, so they are gated as bounds plus internal arithmetic
+    ok(stats.get("host") == "mock" and stats.get("model_calls") == 0,
+       "the published run is the mock double with zero model calls")
+    ok(0 < stats.get("seconds", 1e9) < 180, "the demo run took %.1f s (bound: 180)" % (stats.get("seconds") or 0))
+    ok(0 < stats.get("fold_bytes", 0) < 4096, "FOLD.md is %d B (bound: 4 KB)" % (stats.get("fold_bytes") or 0))
+    ok(0 < stats.get("handoff_avg", 0) < 512, "a handoff averages %d B (bound: 512)" % (stats.get("handoff_avg") or 0))
+    ok(abs(stats.get("fold_per_task", 0) * stats.get("tasks", 0) - stats.get("fold_bytes", 0))
+       <= stats.get("tasks", 0), "fold_per_task=%d x tasks=%d reproduces fold_bytes=%d"
+       % (stats.get("fold_per_task"), stats.get("tasks"), stats.get("fold_bytes")))
+    ok(stats.get("handoff_max", 0) >= stats.get("handoff_avg", 0) > 0,
+       "handoff max=%d >= avg=%d" % (stats.get("handoff_max"), stats.get("handoff_avg")))
+    ok(str(redg.get("handoff")) == str(stats.get("handoff_max")),
+       "the biggest handoff in the run is the red-gate one the README quotes (%s B)" % redg.get("handoff"))
+    kb_per_wave = (stats.get("fold_bytes") or 0) / float(stats.get("planned_waves") or 1)
+    ok(1024 <= kb_per_wave <= 3072,
+       "the fold digest is %.1f KB per wave, which is what the README hero line (%s) promises"
+       % (kb_per_wave / 1024, "1-3 KB"))
+
+    cap_src = rd("tools", "make_docs_images.py") or ""
+    ok("def board_captions(" in cap_src and "def ceiling_pct(" in cap_src,
+       "tools/make_docs_images.py derives the board captions from the run metadata")
+    ok("board_captions(" in cap_src.split("def composite(")[0] or "caps = board_captions(" in cap_src,
+       "the composite call site passes derived captions, not literals")
+    ok(not re.search(r'"\d \u00b7 planned: \d+ units', cap_src)
+       and '"2 \u00b7 wave 0 in flight: 3/3 budget' not in cap_src,
+       "no hand-typed caption string survives in tools/make_docs_images.py")
+    caps = mdi.board_captions(stats, mdi.ceiling_pct(mdi.HERE))
+    ok([n for n, _c in caps] == ["board-ready.png", "board-wave0.png", "board-drift.png", "board-final.png"],
+       "the four captions sit over the four frames demo.py photographs: %s" % [n for n, _ in caps])
+    ok(all(len(c) <= 66 for _n, c in caps),
+       "every caption fits its tile: longest is %d chars" % max(len(c) for _n, c in caps))
+    # the two facts the README's third bullet turns into prose, straight off the engine's own line
+    ok(redg.get("status") == "partial" and redg.get("verify") == "fail",
+       "the red gate really printed status=%s verify=%s, which is what the why section says"
+       % (redg.get("status"), redg.get("verify")))
+    ok(bool(dr) and bool(col.get("b")) and bool(inf),
+       "no caption input fell back to a placeholder: drift=%s collision=%s in_flight=%s"
+       % (dr, col.get("b"), inf))
+    c1, c2, c3, c4 = [c for _n, c in caps]
+    ok("%s units" % stats.get("units") in c1 and "%s waves" % pl.get("waves") in c1
+       and col.get("b", "?") in c1 and col.get("file", "?") in c1,
+       "caption 1 carries the fixture's own split: %s" % c1)
+    ok("%s/%s slots" % (inf, pl.get("maxParallel")) in c2,
+       "caption 2 counts the workers the demo launched against the budget the run was init'd with: %s" % c2)
+    ok(all(t in c3 for t in dr), "caption 3 names the task DRIFT caught (%s): %s" % (",".join(dr), c3))
+    ok("%s done" % stt.get("done") in c4 and "%s red gate (%s)" % (stt.get("failed"), redg.get("TASK")) in c4
+       and "%s parked (%s)" % (stt.get("blocked"), col.get("b")) in c4,
+       "caption 4 closes on the run's own statuses: %s" % c4)
+    watch_src = rd("scripts", "watch.py") or ""
+    cap_pct = mdi.ceiling_pct(mdi.HERE)
+    # watch.py writes the ceiling as a float literal inside the expression, so both spellings are
+    # accepted — but the parse has to be the one that produced the number, never the fallback.
+    spell = ("(%s - floor)" % cap_pct, "(%s.0 - floor)" % cap_pct)
+    ok(cap_pct == 97 and any(x in watch_src for x in spell)
+       and re.search(r"pct = floor \+ \((\d+(?:\.\d+)?) - floor\)", watch_src),
+       "the %d%% ceiling in caption 2 is parsed from watch.py's ramp expression, not typed here" % cap_pct)
+    ok(str(cap_pct) in c2, "caption 2 prints the ceiling it read out of scripts/watch.py")
+
+    why = re.search(r"^## Why this exists\n(.*?)\n## ", rd("README.md") or "", re.S | re.M)
+    ok(bool(why), "README.md has a ## Why this exists section")
+    w = why.group(1) if why else ""
+    for want in ("%s task entries" % stats.get("tasks"), "%s planned units" % stats.get("units"),
+                 "%s dependency waves" % pl.get("waves"), "--max-parallel %s" % pl.get("maxParallel"),
+                 "%s-byte `FOLD.md`" % format(stats.get("fold_bytes"), ","),
+                 "%s bytes per task" % stats.get("fold_per_task"),
+                 "%s bytes each handoff" % stats.get("handoff_avg"),
+                 "%s-byte handoff" % redg.get("handoff"),
+                 "%d seconds" % round(stats.get("seconds") or 0),
+                 "%d worker handoffs" % stats.get("handoff_files"),
+                 "zero model calls", col.get("b", "?"), col.get("file", "?"), redg.get("TASK", "?"),
+                 "bounded snapshot"):
+        ok(want in w, "the why section states %r, which docs/demo-stats.json backs" % want)
+    ok("references/api.md" in w, "the why section points at the read-window contract")
+    ok("## Why this exists" in (rd("README.md") or "") and
+       (rd("README.md") or "").index("## Why this exists") < (rd("README.md") or "").index("## How a run unfolds"),
+       "the why section sits above the pictures, where a reader decides whether to stay")
+    api = rd("references", "api.md") or ""
+    ok("turnLimit" in api and "Defaults to 5" in api and "maxOutputCharsPerItem" in api
+       and "Defaults to 2000" in api,
+       "references/api.md documents the read window the why section quotes, from the live schema")
+    ok("may be truncated" in api, "references/api.md quotes the truncation sentence")
+    ok("demo-stats.json" in (rd("README.md") or ""), "docs/demo-stats.json is linked from the README")
 
     # --- port docs, and the plugin mirror holding every piece (a wholly missing file, not drift)
     for rel in ("references/hosts.md", "references/host-facts.md",

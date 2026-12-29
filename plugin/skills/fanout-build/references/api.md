@@ -66,6 +66,29 @@ never archive itself by accident.
 - A peer session's `sessionId` works with read/wait/send/stop. Peer callbacks travel the
   same connection: unreachable device ⇒ delayed callbacks, never rerouted.
 
+## The read window is bounded (why handoffs are files)
+
+`read_chat_session` returns a *bounded snapshot*, not a transcript. The numbers below are the live
+input schema, re-read from `mcp_get` rather than remembered, and they are the reason `fan.py` folds
+`handoff/<id>.md` off disk instead of reading the worker's chat:
+
+| Field | Schema | Consequence for a fold |
+| --- | --- | --- |
+| `turnLimit` | integer 1-20, **"Defaults to 5"** (20 with `voiceSessionId`) | a worker that kept writing past 5 user turns is not in the window |
+| `maxOutputCharsPerItem` | integer 200-8000, **"Defaults to 2000"** | each message and each included tool output is cut at that budget; the cap is 8000 even when asked |
+| `includeToolOutputs` | **"Defaults to false; tool names and statuses are always returned"** | the Write/Edit calls that produced the deliverable are absent unless requested, and then bounded |
+| `projection` | `olderContentUnavailable` when earlier content lies outside the synced copy | a short read is not evidence the worker said little |
+
+The doc string states it directly: *"Messages and optional tool outputs may be truncated. Preserve
+these source limits when reporting findings."* So a deliverable folded through this call can lose a
+`FILES:` path or a `NOTES:` line and still look complete. The ceiling is arithmetic too: five turns
+at two thousand characters is the order of a few kilobytes, which is why `FOLD.md` is sized in the
+same range and the worker's real output is expected on disk.
+
+Read the window to follow *conversation* — a question, a blocker, a permission prompt. Read the
+handoff file to fold *work*. `tools/demo.py` measures both sides of that split on every run and
+`docs/demo-stats.json` keeps the byte counts.
+
 ## chat.sessions operations and agent executability
 
 From `manage_app_setting describe chat.sessions`. `available:true` +

@@ -5,10 +5,11 @@
     python tools/demo.py --keep                # leave the run dir in place, print its path
     python tools/demo.py --no-shots            # skip the screenshots (no Chrome needed)
 
-Five units, three dependency waves, disjoint `--owns`, on the `mock` host: a generated test double
-that writes a real deliverable and a real 6-field handoff. No agent binary, no model call, no
-network, no quota. This proves the *machinery* end to end and shows the three gates that make the
-machinery worth having:
+Seven task entries — five planned units in three dependency waves, plus one duplicate-ownership
+probe and one red-gate probe — on the `mock` host: a generated test double that writes a real
+deliverable and a real 6-field handoff. No agent binary, no model call, no network, no quota.
+This proves the *machinery* end to end and shows the three gates that make the machinery worth
+having:
 
   1. `plan` refuses two tasks that claim the same file                 (COLLISION -> exit 1)
   2. `done` runs the task's `--verify` gate; a red one demotes the close to `partial`
@@ -26,6 +27,7 @@ import argparse
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -132,8 +134,8 @@ def main():
     for d in ("src", "docs", "tests"):
         os.makedirs(os.path.join(proj, d), exist_ok=True)
     io.open(os.path.join(proj, "brief.md"), "w", encoding="utf-8", newline="\n").write(
-        "# brief\n\nFive units, three waves, disjoint ownership. Each worker writes one file and\n"
-        "a 6-field handoff. Gates: parse the file, or assert it is non-empty.\n")
+        "# brief\n\nFive planned units, three waves, disjoint ownership. Each worker writes one\n"
+        "file and a 6-field handoff. Gates: parse the file, or assert it is non-empty.\n")
 
     # ---- 1. init + tasks + plan -------------------------------------------------------------
     run(FAN + ["init", "--name", "demo", "--kind", "code", "--max-parallel", "3"], proj, 0, "init")
@@ -141,14 +143,18 @@ def main():
     for tid, title, owns, deps, accept, verify, kind in TASKS:
         run(FAN + ["task", "--id", tid, "--title", title, "--kind", kind, "--owns", owns,
                    "--deps", deps, "--accept", accept, "--verify", verify], proj, 0, "task " + tid)
-    run(FAN + ["plan"], proj, 0, "waves")
+    # the split the engine itself reported, not a number typed into a caption
+    _rc, plan_out = run(FAN + ["plan"], proj, 0, "waves")
+    plan = re.search(r"tasks=(?P<tasks>\d+) waves=(?P<waves>\d+) maxParallel=(?P<maxParallel>\d+)",
+                plan_out or "")
     run(FAN + ["next"], proj, 0, "ready")
 
     # ---- 2. the ownership gate: a second claim on src/store.py is refused -------------------
     run(FAN + ["task", "--id", COLLIDE[0], "--title", COLLIDE[1], "--owns", COLLIDE[2],
                "--deps", COLLIDE[3], "--accept", COLLIDE[4], "--verify", COLLIDE[5]],
         proj, 0, "collision task added")
-    run(FAN + ["plan"], proj, 1, "COLLISION expected", want="COLLISION")
+    _rc, collide_out = run(FAN + ["plan"], proj, 1, "COLLISION expected", want="COLLISION")
+    clash = re.search(r"COLLISION: (\w+) owns (\S+)\s+(\w+) owns", collide_out or "")
     transcript.append("  => the split is refused: two owners for one file, so no dispatch happens")
     run(FAN + ["mark", "--task", COLLIDE[0], "--status", "blocked",
                "--reason", "ownership collision with T01 (plan refuses it)"], proj, 0, "park the collision")
@@ -192,7 +198,10 @@ def main():
     run(HOSTS + ["launch", "--task", FAILER[0], "--host", "mock", "--root", proj], proj, 0, "launch")
     run(HOSTS + ["reap", "--task", FAILER[0], "--root", proj], proj, 0, "reap")
     deliverable(proj, FAILER[2], FAILER[0])
-    run(FAN + ["done", "--task", FAILER[0], "--root", proj], proj, 0, "close attempt", want="verify=fail")
+    _rc, red_out = run(FAN + ["done", "--task", FAILER[0], "--root", proj], proj, 0,
+                       "close attempt", want="verify=fail")
+    red = re.search(r"TASK=(?P<TASK>\w+) status=(?P<status>\w+) handoff=(?P<handoff>\d+)B "
+                r"verify=(?P<verify>\w+)", red_out or "")
     transcript.append("  => the worker said DONE, the gate said otherwise: status=partial, verify=fail")
     run(FAN + ["fail", "--task", FAILER[0], "--reason", "acceptance gate exited 1: src/broken.py never imports"],
         proj, 0, "mark failed")
@@ -209,7 +218,8 @@ def main():
         raise SystemExit("DEMO FAIL no FOLD.md at %s - the drift probe would prove nothing" % fold_md)
     have = io.open(fold_md, encoding="utf-8").read()
     os.remove(os.path.join(proj, "docs", "index.md"))          # the deliverable vanishes after its close
-    run(FAN + ["fold", "--root", proj], proj, 1, "DRIFT expected", want="DRIFT")
+    _rc, drift_out = run(FAN + ["fold", "--root", proj], proj, 1, "DRIFT expected", want="DRIFT")
+    drift = re.findall(r"^\s+(\w+): verify (\w+)->(\w+)", drift_out or "", re.M)
     now = io.open(fold_md, encoding="utf-8").read() if os.path.isfile(fold_md) else ""
     transcript.append("  => FOLD.md left untouched by the refused fold: %s" % ("yes" if now == have else "NO"))
     if now != have:
@@ -242,12 +252,52 @@ def main():
     for x in st["tasks"]:
         counts[x["status"]] = counts.get(x["status"], 0) + 1
         waves.setdefault(x.get("wave", -1), []).append(x["id"])
+    # The README's "why" section and the four board captions in docs/board-run.png quote byte
+    # counts, so they are measured here off the same run instead of being typed into a doc. Every
+    # figure below is a length of a file the engine wrote in this directory, not an estimate.
+    hbytes = []
+    for tid in sorted(x["id"] for x in st["tasks"]):
+        p = os.path.join(d, "handoff", tid + ".md")
+        if os.path.isfile(p):
+            hbytes.append(os.path.getsize(p))
+    fold_path = os.path.join(out_dir, "FOLD.md")
+    fold_bytes = os.path.getsize(fold_path) if os.path.isfile(fold_path) else 0
+    log_path = os.path.join(out_dir, "log.jsonl")
+    real = [k for k in waves if k >= 0]
+    # docs/board-run.png and the README's "why" section are built from these keys. They come from
+    # the engine's own stdout (the PLAN / COLLISION / done / DRIFT lines this run already asserted
+    # on) and from the lengths of files the engine wrote here, so a caption cannot drift away from
+    # the frame it is printed under. A format change fails the assert below instead of quietly
+    # publishing a blank number.
+    caps = {"plan": plan.groupdict() if plan else {},
+            "collision": dict(zip(("a", "file", "b"), clash.groups())) if clash else {},
+            "red_gate": red.groupdict() if red else {},
+            "drift": [d[0] for d in drift], "drift_transitions": ["%s %s->%s" % d for d in drift],
+            "in_flight": len(TASKS[:3])}
+    silent = [k for k, v in sorted(caps.items()) if not v]
+    if silent:
+        raise SystemExit("DEMO FAIL the engine never printed what the captions cite: %s" % ", ".join(silent))
     meta = {"seconds": round(time.time() - t0, 2), "tasks": len(st["tasks"]), "statuses": counts,
             "waves": [waves[k] for k in sorted(waves)], "shots": dict(board),
             "gates": ["plan COLLISION exit 1", "done verify=fail demotes to partial",
                       "fold DRIFT exit 1, FOLD.md untouched"],
-            "host": "mock", "model_calls": 0, "log_lines": len(transcript)}
+            "host": "mock", "model_calls": 0, "log_lines": len(transcript),
+            # structural counts: exact across platforms, so check_repo may compare them verbatim
+            "units": len(TASKS), "planned_waves": len(real),
+            "unplanned": len(waves.get(-1, [])), "max_parallel": st.get("maxParallel"),
+            "dispatched": sum(1 for x in st["tasks"] if x.get("sent") or x["status"] != "ready"),
+            # byte figures: measured on Windows, so check_repo gates these as bounds, not equality
+            "fold_bytes": fold_bytes, "log_bytes": os.path.getsize(log_path) if os.path.isfile(log_path) else 0,
+            "handoff_files": len(hbytes), "handoff_max": max(hbytes, default=0),
+            "handoff_avg": round(sum(hbytes) / len(hbytes)) if hbytes else 0,
+            "fold_per_task": round(fold_bytes / len(st["tasks"])) if st["tasks"] else 0,
+            "captions": caps}
     io.open(os.path.join(out_dir, "demo-meta.json"), "w", encoding="utf-8", newline="\n").write(
+        json.dumps(meta, indent=1, sort_keys=True) + "\n")
+    # `out/` is gitignored (a real run's files carry paths), so the numbers the README cites are
+    # mirrored into docs/ and committed. tools/check_repo.py fails when the two disagree, which is
+    # what keeps a docs refresh from silently moving a figure a sentence still quotes.
+    io.open(os.path.join(ROOT, "docs", "demo-stats.json"), "w", encoding="utf-8", newline="\n").write(
         json.dumps(meta, indent=1, sort_keys=True) + "\n")
     if not a.keep:
         shutil.rmtree(proj, ignore_errors=True)
@@ -256,6 +306,11 @@ def main():
     print("DEMO images=%s" % shots)
     print("DEMO statuses=%s lines=%d gates=overlap-refused,red-gate-refused,drift-refused host=mock model=none"
           % (",".join("%s=%d" % kv for kv in sorted(counts.items())), len(transcript)))
+    # the byte figures the README's "why" section quotes, printed so a refresh can be eyeballed
+    # against docs/demo-stats.json instead of being trusted
+    print("DEMO bytes fold=%d per_task=%d handoff(avg/max)=%d/%d over %d files log=%d -> docs/demo-stats.json"
+          % (fold_bytes, meta["fold_per_task"], meta["handoff_avg"], meta["handoff_max"],
+             meta["handoff_files"], meta["log_bytes"]))
     return 0
 
 

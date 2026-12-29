@@ -23,13 +23,46 @@ What changes per host is only **how a child is started, followed, stopped and ti
 plan, the ownership check, the prompt, the handoff parse, the gate and the fold are the same
 `fan.py` commands everywhere.
 
+## Why this exists
+
+The failure this replaces is not a slow agent. It is a capable agent that runs out of room
+*mid-task* and loses work in three ways no prompt fixes:
+
+1. **The context window becomes the container for the deliverable.** A big task folded into one
+   session ends when the window cycles, and the summary that replaces it has already dropped bytes.
+   `read_chat_session` hands back a bounded snapshot — 5 recent turns, 2,000 characters per item by
+   default, tool outputs off unless asked ([references/api.md](references/api.md)) — and a CLI host
+   has no read primitive to fold through at all. So the transport is files: the run pictured below
+   turns 7 task entries and 6 worker handoffs into one 3,899-byte `FOLD.md`, 557 bytes per task
+   against the 410 bytes each handoff averaged. One digest per wave, not one transcript per worker.
+2. **Two workers on one file overwrite each other with no signal.** `plan` exits 1 on an overlap
+   before anything is dispatched — `T01` and `T06` both claimed `src/store.py` in that run — so the
+   split is refused at planning instead of being repaired after a merge.
+3. **"DONE" is a claim, not a result.** `done` runs the task's own `--verify` command: `T07` shipped
+   a 413-byte handoff, the gate exited 1, the close became `partial` and then `failed`. `fold`
+   re-runs every gate at digest time, so a close that went stale reads `DRIFT` and leaves `FOLD.md`
+   byte-identical rather than summarising a green run that never was.
+
+The loop is `fan.py`, not a model call: 5 planned units, 3 dependency waves, `--max-parallel 3`,
+zero model calls, 35 seconds on the `mock` test double, reproducible with `python tools/demo.py` and
+no network. It is here instead of `/fork` — a fork inherits the history that filled the window —
+instead of a hand-written tmux script, which has nothing to fold and nothing to gate, and instead of
+one session editing 40 files, which has neither an ownership check nor a per-task gate.
+
+It will not make a bad split good and it does not review a worker's code; below 3 units one session
+is faster. `SKILL.md` says so and [Limits](#limits) keeps the honest list.
+
 ## How a run unfolds
 
 Every picture below comes out of one real run of the loop on a test sample, not out of a mock-up.
-`python tools/demo.py` drives the engine end to end against the `mock` host — 7 units, 3 waves,
-zero model calls, no network — and `python tools/make_docs_images.py` renders what that run left on
-disk: `run.json`, `log.jsonl`, `FOLD.md` and four frames of the live board. Re-run those two
-commands and every number in the images moves with the run, because none of them is typed by hand.
+`python tools/demo.py` drives the engine end to end against the `mock` host — 7 task entries (5
+planned units in 3 waves), zero model calls, no network — and writes the run's own measurements into
+`demo-meta.json`, mirrored to [docs/demo-stats.json](docs/demo-stats.json) so every byte count quoted
+above is auditable. `python tools/make_docs_images.py` renders what that run left on disk:
+`run.json`, `log.jsonl`, `FOLD.md` and four frames of the live board, with the four captions under
+`board-run.png` built out of that metadata rather than typed. Re-run those two commands and every
+number in the images moves with the run — and `tools/check_repo.py` fails if the README or a caption
+is left behind.
 The demo sets `FANOUT_ANON=1`, so the board prints `~` instead of a home directory and a published
 frame cannot leak a username.
 
@@ -59,7 +92,7 @@ Bars are worker lifetimes read off the run's own `sent` and `done` lines; peak c
 3 against `--max-parallel 3`. The red rule is the moment `fold` re-ran a gate that had been green at
 close, found it red, and refused to write `FOLD.md`.
 
-![Four frames of the live board: ready, wave 0 in flight, the DRIFT refusal, the closed run](docs/board-run.png)
+![Four frames of the live board: planned with the collision parked, three workers in flight on a 3-slot budget, the DRIFT refusal, the closed run](docs/board-run.png)
 
 The three refusals, verbatim from that run's transcript (paths and the run id shortened):
 
@@ -277,8 +310,8 @@ python -I scripts/watch.py check        # 66 assertions: docs vs code, no invent
 python -I scripts/jar.py                # contrast sweep, AA on every hue
 bash tools/install.sh --target claude --dry   # PLAN lines + NOTE dry-run-wrote-nothing
 python tools/check_repo.py              # spec frontmatter, links, plugin copy, local-path leaks, README images
-python tools/demo.py                    # the test-sample run behind docs/*.png: 7 units, 0 model calls
-python tools/make_docs_images.py        # redraws docs/ from out/demo, fails if a number is missing
+python tools/demo.py                    # the run behind docs/*.png: 7 entries, 0 model calls, -> docs/demo-stats.json
+python tools/make_docs_images.py        # redraws docs/ from out/demo and prints the four derived captions
 python tools/make_docs_gif.py           # films docs/fanout.gif off a live board (needs Chrome + node)
 bash tools/host_probe.sh                # PROBE verdict=pass hosts=mock — the collaborator host report, on the double
 bash tools/publish.sh --dry-run         # the five repo gates: fan, watch, jar, plugin drift, check_repo
@@ -306,7 +339,8 @@ floor or a DOM hook the code does not have.
 ```
 SKILL.md                  the skill (root, so `npx skills add` finds it)
 README.md                 the human-facing tour, including the pictures from a real run
-docs/                     unfold.svg/png · timeline.svg/png · board-run.png · fanout.gif — generated, committed
+docs/                     unfold.svg/png · timeline.svg/png · board-run.png · fanout.gif · demo-stats.json
+                            — generated by tools/, committed, and gated against the README by tools/check_repo.py
 references/               api.md · kinds.md · grow.md · monitor.md · hosts.md · host-facts.md · prior-art.md
                           host-checklist.md — what each adapter leg should print on your box
 scripts/                  fan.py · hosts.py · watch.py · monitor.html · jar.py · snap.py · motion.js · gif.js

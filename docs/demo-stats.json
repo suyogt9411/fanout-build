@@ -1,0 +1,76 @@
+{
+ "captions": {
+  "collision": {
+   "a": "T01",
+   "b": "T06",
+   "file": "src/store.py"
+  },
+  "drift": [
+   "T05"
+  ],
+  "drift_transitions": [
+   "T05 pass->fail"
+  ],
+  "in_flight": 3,
+  "plan": {
+   "maxParallel": "3",
+   "tasks": "5",
+   "waves": "3"
+  },
+  "red_gate": {
+   "TASK": "T07",
+   "handoff": "413",
+   "status": "partial",
+   "verify": "fail"
+  }
+ },
+ "dispatched": 7,
+ "fold_bytes": 3899,
+ "fold_per_task": 557,
+ "gates": [
+  "plan COLLISION exit 1",
+  "done verify=fail demotes to partial",
+  "fold DRIFT exit 1, FOLD.md untouched"
+ ],
+ "handoff_avg": 410,
+ "handoff_files": 6,
+ "handoff_max": 413,
+ "host": "mock",
+ "log_bytes": 2541,
+ "log_lines": 305,
+ "max_parallel": 3,
+ "model_calls": 0,
+ "planned_waves": 3,
+ "seconds": 35.23,
+ "shots": {
+  "board-drift.png": true,
+  "board-final.png": true,
+  "board-ready.png": true,
+  "board-wave0.png": true
+ },
+ "statuses": {
+  "blocked": 1,
+  "done": 5,
+  "failed": 1
+ },
+ "tasks": 7,
+ "units": 5,
+ "unplanned": 1,
+ "waves": [
+  [
+   "T07"
+  ],
+  [
+   "T01",
+   "T02"
+  ],
+  [
+   "T03",
+   "T04",
+   "T06"
+  ],
+  [
+   "T05"
+  ]
+ ]
+}

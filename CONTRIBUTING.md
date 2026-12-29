@@ -50,6 +50,11 @@ invariants the gates enforce. The short version:
 - **`docs/*.png` and `docs/fanout.gif` are generated.** `python tools/demo.py &&
   python tools/make_docs_images.py` redraws the stills from the test-sample run;
   `python tools/make_docs_gif.py` redraws the loop from a live board. Never hand-edit them.
+- **A README number is a measurement, not prose.** `docs/demo-stats.json` holds what
+  `tools/demo.py` measured on the published run — the engine's own `PLAN` / `COLLISION` / `done` /
+  `DRIFT` lines plus the byte lengths of the files it wrote — and `tools/check_repo.py` fails when the
+  `## Why this exists` figures, the four `board-run.png` captions or the run metadata stop agreeing.
+  Refresh the docs and the sentences that quote them move in the same commit, or the gate says so.
 - **Budgets:** `SKILL.md` body ≤16 KB, frontmatter `description` ≤1024 chars. Long prose goes to
   `references/`, which is read on demand.
 - **Bump `version`** in `plugin/.claude-plugin/plugin.json` and `plugin/.codex-plugin/plugin.json` on
@@ -64,7 +69,7 @@ python -I scripts/hosts.py selftest      # SELFTEST pass=359 fail=0
 python -I scripts/watch.py check         # CHECK   pass=66  fail=0
 python -I scripts/jar.py                 # JAR     fail=0
 bash tools/host_probe.sh                 # PROBE   verdict=pass, on the mock host
-python tools/check_repo.py               # REPO    pass=262 fail=0
+python tools/check_repo.py               # REPO    pass=318 fail=0
 python tools/sync_plugin.py --check      # SYNC    drift=0
 ```
 
