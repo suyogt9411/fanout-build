@@ -1,0 +1,111 @@
+name: Report a host run
+description: Run tools/host_probe.sh on a machine that has claude, cursor, qodercli or another agent CLI and paste what it printed.
+title: "[host] <host> on <os>"
+labels:
+  - host-probe
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The adapter builds each child's command line from a flag table it verifies by running
+        `<bin> --help` on the machine that will use it. Two hosts have never been probed on the
+        author's box, so their flag lines are documentary. Yours can turn them into measurements.
+
+        ```bash
+        git clone https://github.com/suyogt9411/fanout-build.git && cd fanout-build
+        bash tools/host_probe.sh claude          # or cursor, or all — launches nothing
+        ```
+
+        Paste the whole block below. It is already path-anonymised (`FANOUT_ANON=1` prints `~`
+        instead of your home); if you add lines by hand, redact anything you did not want public.
+        Read the expected shape first: `references/host-checklist.md`.
+  - type: dropdown
+    id: host
+    attributes:
+      label: Host
+      description: Which adapter leg this covers
+      multiple: false
+      options:
+        - claude
+        - cursor
+        - qodercli
+        - grok
+        - other (say which in Notes)
+    validations:
+      required: true
+  - type: input
+    id: host_version
+    attributes:
+      label: Host CLI version
+      description: Whatever your CLI prints for its version, or "unknown"
+      placeholder: 2.0.31 (Claude Code)
+    validations:
+      required: false
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      multiple: false
+      options:
+        - Windows
+        - macOS
+        - Ubuntu / Debian
+        - other Linux
+        - WSL
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      description: The first line of the probe prints it; `python -V`
+      placeholder: Python 3.12.7
+    validations:
+      required: false
+  - type: dropdown
+    id: verdict
+    attributes:
+      label: Probe verdict
+      description: The last `PROBE verdict=` line
+      multiple: false
+      options:
+        - pass
+        - findings (a leg exited 1 — the useful one)
+        - blocked (binary absent)
+        - error (something unexpected)
+    validations:
+      required: true
+  - type: checkboxes
+    id: legs
+    attributes:
+      label: Legs that ran
+      description: Tick every leg whose verdict was ok
+      options:
+        - label: detect
+        - label: verify
+        - label: build
+        - label: launch
+        - label: reap
+        - label: chase
+        - label: stop
+    validations:
+      required: false
+  - type: textarea
+    id: transcript
+    attributes:
+      label: Probe output
+      description: Everything from `=== FANOUT HOST PROBE` down to the `PROBE verdict=` line
+      render: text
+      placeholder: |
+        === FANOUT HOST PROBE ===================================================
+        date=2026-12-30T02:10:11Z repo_sha=b675f63 interpreter=Python 3.12.7
+        ...
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything the probe could not see — a flag it renamed, a signal it ignored, a host we do not list
+    validations:
+      required: false

@@ -33,6 +33,19 @@ commands and every number in the images moves with the run, because none of them
 The demo sets `FANOUT_ANON=1`, so the board prints `~` instead of a home directory and a published
 frame cannot leak a username.
 
+![One live board card: its eyes blink at 0 percent, the jar climbs to 35 when a child is launched, to 88 when the handoff lands, to 100 when the verify gate passes, then lifts under the pointer and sloshes on click](docs/fanout.gif)
+
+That loop is one card filmed off a running board, not an animation. `python tools/make_docs_gif.py`
+builds a throwaway run whose unit is a real `unittest` gate, serves the board with `watch.py up`,
+starts headless Chrome on a throwaway profile and lets `scripts/gif.js` photograph the card through
+six phases over the devtools protocol. The fills come from the engine: `hosts.py launch` starts the
+child, `fan.py mark --status running` records it, the double's own handoff moves the card to 88, and
+`fan.py done` runs the task's `--verify` gate and closes it. The only thing the capturer touches is
+the card's transition *duration* — stretched so a 1 s fill can be sampled at screenshot cadence, then
+removed again — and it fails the run if a phase shows no measurable motion, so a frozen card cannot
+ship as a GIF. The double holds its handoff back for a dozen seconds (`--delay 12`, which sets
+`FANOUT_MOCK_DELAY`), and that hold is what makes the 0 → 35 → 88 → 100 travel visible at all.
+
 ![The nine-step loop, the wave and ownership DAG, and the three refusals](docs/unfold.png)
 
 Left is the procedure `SKILL.md` prescribes, with the command that actually ran. Middle is the DAG
@@ -259,13 +272,15 @@ Full procedure: [SKILL.md](SKILL.md). Per-host commands, stop semantics and the 
 
 ```bash
 python -I scripts/fan.py selftest       # 60 assertions over the engine
-python -I scripts/hosts.py selftest     # 357 assertions over the adapter, on the mock host — no vendor binary needed
+python -I scripts/hosts.py selftest     # 359 assertions over the adapter, on the mock host — no vendor binary needed
 python -I scripts/watch.py check        # 66 assertions: docs vs code, no invented surface
 python -I scripts/jar.py                # contrast sweep, AA on every hue
 bash tools/install.sh --target claude --dry   # PLAN lines + NOTE dry-run-wrote-nothing
 python tools/check_repo.py              # spec frontmatter, links, plugin copy, local-path leaks, README images
 python tools/demo.py                    # the test-sample run behind docs/*.png: 7 units, 0 model calls
 python tools/make_docs_images.py        # redraws docs/ from out/demo, fails if a number is missing
+python tools/make_docs_gif.py           # films docs/fanout.gif off a live board (needs Chrome + node)
+bash tools/host_probe.sh                # PROBE verdict=pass hosts=mock — the collaborator host report, on the double
 bash tools/publish.sh --dry-run         # the five repo gates: fan, watch, jar, plugin drift, check_repo
 ```
 
@@ -291,19 +306,24 @@ floor or a DOM hook the code does not have.
 ```
 SKILL.md                  the skill (root, so `npx skills add` finds it)
 README.md                 the human-facing tour, including the pictures from a real run
-docs/                     unfold.svg/png · timeline.svg/png · board-run.png — generated, committed
+docs/                     unfold.svg/png · timeline.svg/png · board-run.png · fanout.gif — generated, committed
 references/               api.md · kinds.md · grow.md · monitor.md · hosts.md · host-facts.md · prior-art.md
-scripts/                  fan.py · hosts.py · watch.py · monitor.html · jar.py · snap.py · motion.js
+                          host-checklist.md — what each adapter leg should print on your box
+scripts/                  fan.py · hosts.py · watch.py · monitor.html · jar.py · snap.py · motion.js · gif.js
 plugin/                   Claude Code + Codex plugin: manifests + a copy of the skill
 .claude-plugin/           marketplace.json, what `claude plugin marketplace add` reads
 tools/install.sh          installer for qoder / claude / cursor skill folders (bash)
 tools/install.ps1         the same contract on Windows PowerShell
 tools/demo.py             deterministic mock-host run + board screenshots -> out/demo/
 tools/make_docs_images.py draws docs/unfold.svg, docs/timeline.svg and docs/board-run.png from out/demo/
+tools/make_docs_gif.py    films one live card through six phases -> docs/fanout.gif (needs Chrome + node)
+tools/host_probe.sh       the one-command host report a collaborator runs on a box with claude or cursor
 tools/check_repo.py       repo gate (frontmatter, links, sync, leaks, adapter surface, CI wiring, doc-vs-adapter flags)
 tools/prior_art_matrix.py offline concept counts against the prior-art docs
 tools/sync_plugin.py      refreshes plugin/skills/ from the root; --check is the drift gate
 .github/workflows/        checks.yml
+.github/ISSUE_TEMPLATE/   host-report.yml · bug-report.yml · config.yml — the intake for those reports
+CONTRIBUTING.md           how to run a probe, what to file, and the seven checks a PR has to pass
 AGENTS.md                 operating manual for agents working in this repo
 ```
 
@@ -331,13 +351,48 @@ AGENTS.md                 operating manual for agents working in this repo
 - **No session archive or restore primitives on a CLI host.** The transcript is already a local
   file under `.fanout/<run>/logs/`, plus each CLI's own store; permanent delete is your file
   manager or the vendor's own command (`claude plugin uninstall …`, `grok sessions delete <id>`).
-- **Neither `claude` nor the Cursor CLI was installed on the author's box.** `detect` there prints
-  `qoder=no qodercli=yes claude=no cursor=no mock=yes`. So the claude and cursor flag lines are
-  documentary and gated by a runtime `--help` probe, and the CLI legs are proven here by
-  `hosts.py selftest`'s mock host — plumbing, not task completion — and by `hosts.py verify` on a
-  machine that has the binary. `grok` also has no published signal contract, so `stop` reads the
-  verdict back off disk instead of trusting the signal. The mock host's spec `kind` is `test` (a `hosts.py` field, not a `fan.py --kind` value), so the mock run is a double:
-  never fold a mock wave into a delivery.
+- **Two of the five hosts have never been probed on the author's box.** `detect` here prints
+  `qoder=no qodercli=yes claude=no cursor=no mock=yes`, so the `claude` and `cursor` flag lines are
+  documentary until a runtime `--help` probe sees them — which is what `hosts.py verify` is for, and
+  what the adapter refuses to guess without. The CLI legs themselves are proven by
+  `hosts.py selftest`'s mock host (plumbing, not task completion) and by `tools/demo.py` end to end.
+  `grok` has no published signal contract, so `stop` reads the verdict back off disk instead of
+  trusting a signal, and it is documented but not wired into `ORDER`. The mock host's spec `kind` is
+  `test` (a `hosts.py` field, not a `fan.py --kind` value), so a mock run is a double: never fold a
+  mock wave into a delivery.
+  **If you have either binary, one command turns that paragraph into a data point:**
+  [Test it on your box](#test-it-on-your-box-help-wanted).
+
+## Test it on your box (help wanted)
+
+The adapter is runtime-probed on purpose — a `claude` or `cursor-agent` installed on your machine
+knows things the author's machine has never seen, and the flag table should reflect yours, not a
+doc page. Two hosts are waiting on exactly that. Nothing is uploaded: the probe prints a block, you
+paste it into an issue.
+
+```bash
+bash tools/host_probe.sh                 # mock: the full loop, no vendor binary, no login, no cost
+bash tools/host_probe.sh claude          # detect + verify + build --dry — starts nothing
+bash tools/host_probe.sh cursor --live   # one real child, chased --dry, stopped at the end
+bash tools/host_probe.sh all             # everything detect reports ready=yes
+```
+
+| host | what is proven | what your run adds |
+| --- | --- | --- |
+| `qoder` (Desktop) | the whole loop, in this app | — |
+| `qodercli` | detect · verify · build · launch · reap · chase · stop | — |
+| `mock` | 359 adapter assertions + a 7-unit run, in CI on 3.10/3.12/3.13 | — |
+| `claude` | vendor-cited flag table, never probed | `verify` output: which flags your version still advertises |
+| `cursor` | vendor-cited flag table, never probed | `verify` + one `--live` launch: the approval flag is `unverified` until a probe sees it |
+| `grok` | documented, not in `ORDER` | a second data point before anyone adds it |
+
+**[Report a host run](https://github.com/suyogt9411/fanout-build/issues/new?template=host-report.yml)**
+— the form wants host, version, OS, Python, the legs that ran, and the transcript. A red leg is the
+most useful report there is: it means the table claims something your binary dropped.
+[references/host-checklist.md](references/host-checklist.md) is the runbook — what each line should
+say, what each failure means, and the PowerShell commands if you would rather not use bash.
+Bugs, docs gaps and a host we do not list at all go in the same tracker; see
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Related work
 

@@ -50,6 +50,16 @@ jobs:
           grep -q '^HOST qoder .*kind=mcp' /tmp/detect.txt
           grep -q '^HOST mock .*kind=test ready=yes' /tmp/detect.txt
 
+      # The same one-command report a collaborator on a box with claude or cursor would paste into an
+      # issue. On the runner it exercises the mock host, so it proves the probe script itself -- the
+      # ordering, the exit-code reading, the path scrubbing -- without any vendor binary.
+      - name: Collaborator host probe
+        run: |
+          set -euo pipefail
+          bash tools/host_probe.sh | tee /tmp/probe.txt
+          grep -q '^PROBE verdict=pass' /tmp/probe.txt
+          grep -q 'anon=1' /tmp/probe.txt
+
       - name: Mock-host loop end to end
         run: |
           set -euo pipefail

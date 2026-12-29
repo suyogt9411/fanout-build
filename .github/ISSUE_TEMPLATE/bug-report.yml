@@ -1,0 +1,67 @@
+name: Bug report
+description: Something in the loop lied, stuck, or refused when it should not have.
+title: "[bug] <what broke>"
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The engine keeps its own account of every step in `.fanout/<run>/log.jsonl`. Twenty lines of
+        that, redacted, usually answers the question before you type it.
+  - type: dropdown
+    id: step
+    attributes:
+      label: Where it broke
+      multiple: false
+      options:
+        - init / brief
+        - task / plan (COLLISION, waves)
+        - dispatch / launch
+        - supervise (board, callbacks, reap, chase)
+        - done (handoff parse, verify gate)
+        - fold (re-verify, DRIFT)
+        - doctor / archive
+        - install / packaging
+    validations:
+      required: true
+  - type: dropdown
+    id: host
+    attributes:
+      label: Host
+      multiple: false
+      options: [qoder, qodercli, claude, cursor, mock]
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS and Python
+      placeholder: Windows 11 / Python 3.13.5, or uname -a
+    validations:
+      required: true
+  - type: textarea
+    id: commands
+    attributes:
+      label: The commands, in order
+      render: shell
+      placeholder: |
+        python -I scripts/fan.py init --name app --kind code --max-parallel 4
+        python -I scripts/fan.py plan
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened
+      placeholder: plan printed COLLISION on two disjoint --owns sets
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: log.jsonl tail
+      description: Redact paths. `tail -20 .fanout/latest/log.jsonl`
+      render: text
+    validations:
+      required: false

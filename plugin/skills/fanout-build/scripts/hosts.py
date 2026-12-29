@@ -777,6 +777,7 @@ import json
 import os
 import re
 import sys
+import time
 
 prompt = sys.argv[1] if len(sys.argv) > 1 else ""
 task = "{tid}"
@@ -799,6 +800,16 @@ run_dir = os.path.dirname(os.path.dirname(handoff)) if handoff else ""
 want_files = "FILES:" in text
 files_note = re.search(r"FILES:\\s*([^\\n]*)", text)
 files_hint = (files_note.group(1).strip() if files_note else "")[:120]
+
+# FANOUT_MOCK_DELAY holds the handoff back so a live board can be filmed while the double is still
+# working (tools/make_docs_gif.py needs the card to sit in the running state). Only the launch turn
+# waits, and only when the variable is set, so every selftest and demo leg keeps an immediate double.
+try:
+    hold = max(0.0, float(os.environ.get("FANOUT_MOCK_DELAY") or 0))
+except ValueError:
+    hold = 0.0
+if hold and label == "launch":
+    time.sleep(hold)
 
 rc = 1
 body = []
@@ -1020,7 +1031,10 @@ def child_plan(host, d, tid, prompt, st, over, suffix="", refresh=False, dry=Fal
     if spec["kind"] == "mcp":
         return None, [], "", {}
     if spec["kind"] == "test":
-        script = os.path.join(d, "mock", tid + suffix + ".py")
+        # name it exactly the way write_mock will, so --dry prints the file launch really creates:
+        # mock/T01 for a launch turn, mock/T01.<turn>.py for a chase or a resume.
+        lbl = (suffix or "launch").lstrip(".")
+        script = os.path.join(d, "mock", tid if lbl == "launch" else tid + "." + lbl + ".py")
         exitf = os.path.join(d, "pids", tid + suffix + ".exit")
         if not dry:
             script = write_mock(d, tid, suffix)
@@ -1786,6 +1800,16 @@ def cmd_selftest(a):
         check(GUARD[0] in t1 and t1["status"] == "dispatched", "engine still owns status")
         check(os.path.isfile(os.path.join(d, "mock", "deliverables", "T01.md")),
               "mock child wrote its deliverable")
+        mp = os.path.join(d, "mock", "T01")
+        msrc = io.open(mp, encoding="utf-8").read() if os.path.isfile(mp) else ""
+        check(msrc.count("time.sleep(hold)") == 1 and 'os.environ.get("FANOUT_MOCK_DELAY")' in msrc
+              and msrc.count("if hold and label ==") == 1,
+              "the double reads FANOUT_MOCK_DELAY and holds exactly once, on a launch turn only: a "
+              "second block would double the delay the docs GIF is timed against")
+        rc, text = call(["build", "--task", "T01", "--host", "mock", "--dry"], tmp, run)
+        av = (re.search(r"^ARGV=(.*)", text, re.M) or [None, ""])[1].replace(os.sep, "/")
+        check(mp.replace(os.sep, "/") in av and "mock/T01.py" not in av,
+              "build --dry prints the double launch actually writes, not a path one suffix away")
         rc, text = call(["reap"], tmp, run)
         check(rc == E_OK and "REAP finished=1" in text, "reap with no --task tallies the run")
         rc, text = fan(["done", "--task", "T01"], tmp, run)

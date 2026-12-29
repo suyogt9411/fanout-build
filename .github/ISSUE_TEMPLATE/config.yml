@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: How a run unfolds
+    url: https://github.com/suyogt9411/fanout-build#how-a-run-unfolds
+    about: The pictures and the transcript before you file anything.
+  - name: Host checklist
+    url: https://github.com/suyogt9411/fanout-build/blob/main/references/host-checklist.md
+    about: What each probe leg should print, and what each failure means.

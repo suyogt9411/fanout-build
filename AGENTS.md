@@ -8,12 +8,16 @@ task, which is `SKILL.md`'s job).
 One Agent Skill: `fanout-build`. `SKILL.md` is the decision procedure; `references/` holds the
 material loaded on demand — the MCP contract (`api.md`), the per-host runbook (`hosts.md`), the
 cited host matrix (`host-facts.md`), the board (`monitor.md`), split rules (`kinds.md`, `grow.md`)
-and the cited prior-art ledger (`prior-art.md`);
+and the cited prior-art ledger (`prior-art.md`), plus the runbook a
+collaborator follows to probe a host this box has never seen (`host-checklist.md`);
 `scripts/` is the engine (`fan.py`), the host adapter (`hosts.py`), the monitor board (`watch.py` +
-`monitor.html`) and its audits (`jar.py` contrast, `motion.js` animation, `snap.py` capture).
+`monitor.html`) and its audits (`jar.py` contrast, `motion.js` animation, `snap.py` capture,
+`gif.js` the docs loop).
 `tools/` holds the repo gate and plugin sync, the two installers (`install.sh`, `install.ps1`), the
-prior-art matrix, and the pair that produces the README pictures (`demo.py` runs the loop on a test
-sample, `make_docs_images.py` draws `docs/` from what it wrote).
+prior-art matrix, the pair that produces the README stills (`demo.py` runs the loop on a test
+sample, `make_docs_images.py` draws `docs/` from what it wrote), `make_docs_gif.py` which films
+`docs/fanout.gif` off a live board, and `host_probe.sh`, the one-command host report the README and
+`CONTRIBUTING.md` ask outsiders to run.
 `plugin/` is the Claude Code / Codex packaging of the same skill, generated from the root.
 
 ## Editing rules
@@ -51,14 +55,27 @@ sample, `make_docs_images.py` draws `docs/` from what it wrote).
 9. **`scripts/monitor.html` is executable code, not markup.** One nested quote in an inline
    `<script>` broke the board in every browser and every text-level doc check still passed, so
    `watch.py check` now extracts the script and runs `node --check` on it. If you touch the board's
-   JS, run `python -I scripts/watch.py check` before anything else.
-10. **`docs/*.png` are generated, so they are regenerable — never hand-edit them.**
+   JS, run `python -I scripts/watch.py check` before anything else. `scripts/gif.js` is the same kind
+   of file and gets the same `node --check`, from `tools/check_repo.py`.
+10. **`docs/*.png` and `docs/fanout.gif` are generated, so they are regenerable — never hand-edit
+    them.**
     `python tools/demo.py && python tools/make_docs_images.py` redraws `unfold.svg/png`,
     `timeline.svg/png` and `board-run.png` out of `out/demo/`, and the generator exits
     `DOCS FAIL` on an SVG that is not well-formed XML. The demo sets `FANOUT_ANON=1` so the board
     prints `~` instead of a home path; `out/` is gitignored precisely because a real run's JSON does
     contain one. `tools/check_repo.py` fails if a README image is missing, tiny, hotlinked, or has no
-    alt text, or if that anon line is removed.
+    alt text, or if that anon line is removed. The GIF comes from `python tools/make_docs_gif.py`,
+    which drives the fills with `hosts.py launch`, `fan.py mark --status running` and `fan.py done`
+    so every percent in a frame is a state the engine wrote; `scripts/gif.js` fails the run when a
+    phase shows no measurable motion, when a fill's duration was not actually stretched, or when the
+    card outgrows the crop — measured on the *tallest* frame, because a running card grows a `said`
+    row and its dots row can wrap, and 15 clipped frames is exactly the defect this gate now catches.
+    The double holds its handoff back on `FANOUT_MOCK_DELAY` (what `tools/make_docs_gif.py --delay`
+    sets, and it holds once, on a launch turn only) because an unheld double ships inside a second and
+    the running state never reaches film. `--stitch-only` re-cuts the loop from kept frames with no
+    browser, which is how the palette was chosen: 256 colours with error diffusion turned off is
+    387 KB where 64 colours with Floyd–Steinberg was 1466 KB, because dithering makes every frame
+    differ from the last and defeats the diff optimiser.
 11. **Never invent a flag in the adapter or in a doc.** `hosts.py`'s flag table is runtime-probed:
    `verify` runs `<bin> --help` and caches the verdict in `.fanout/<run>/hosts-verify.json`,
    `build` drops any flag the probe did not see, and `launch` refuses without
@@ -67,8 +84,10 @@ sample, `make_docs_images.py` draws `docs/` from what it wrote).
    `unverified`. Exit codes are part of the contract, because CI greps them: **0** the thing
    happened · **1** an assertion or verification failed (also an unknown `--host`) · **2** the host
    binary is absent · **3** no `.fanout` run or no such task. Adding a subcommand, a host or an
-   exit code means updating `HOST_CMDS` in `tools/check_repo.py`, `references/hosts.md` and the
-   README in the same commit.
+   exit code means updating `HOST_CMDS` in `tools/check_repo.py`, `references/hosts.md`,
+   `references/host-checklist.md`, the legs in `tools/host_probe.sh` and the README in the same
+   commit — the gate checks that the runbook names every host in `ORDER` and that every leg the
+   probe script runs is a real subcommand.
 
 ## Checks before committing
 
@@ -77,12 +96,14 @@ python -I scripts/fan.py selftest     # expect SELFTEST pass=N fail=0
 python -I scripts/hosts.py selftest   # expect SELFTEST pass=N fail=0 — the mock host, no vendor binary
 python -I scripts/watch.py check      # expect CHECK pass=N fail=0
 python -I scripts/jar.py              # expect JAR fail=0
+bash tools/host_probe.sh              # expect PROBE verdict=pass hosts=mock live=0 anon=1
 bash tools/install.sh --dry --target claude   # expect PLAN + INSTALL … dry=1 + NOTE dry-run-wrote-nothing
 python tools/sync_plugin.py           # refresh the plugin copy after any root edit
 python tools/check_repo.py            # expect REPO pass=N fail=0
 python tools/prior_art_matrix.py --selftest   # expect MATRIXSELFTEST pass=14 fail=0
 python tools/demo.py --keep          # the loop end to end on a test sample -> out/demo/
 python tools/make_docs_images.py     # redraws docs/ from that run
+python tools/make_docs_gif.py        # refilms docs/fanout.gif off a live board (Chrome + node)
 ```
 
 `fan.py selftest`, `hosts.py selftest` and `watch.py check` build throwaway runs under a temp dir
