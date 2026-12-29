@@ -1,0 +1,15 @@
+# The engine is run as `python -I scripts/fan.py` on Windows, Linux and macOS from one checkout, so
+# the bytes must be the same everywhere: LF in the index, LF on disk, no silent CRLF in a .sh/.ps1.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.ps1 text eol=crlf
+*.sh text eol=lf
+*.svg text eol=lf
+*.yml text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.html text eol=lf
+*.js text eol=lf
+*.py text eol=lf

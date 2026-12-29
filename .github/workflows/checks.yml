@@ -1,0 +1,120 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Engine selftest
+        run: python -I scripts/fan.py selftest | tee /tmp/fan.txt
+      - name: Engine selftest is green
+        run: grep -q "fail=0" /tmp/fan.txt
+
+      - name: Docs-vs-code gate
+        run: python -I scripts/watch.py check | tee /tmp/watch.txt
+      - name: Docs gate is green
+        run: grep -q "fail=0" /tmp/watch.txt
+
+      - name: Ink / contrast sweep
+        run: python -I scripts/jar.py | tee /tmp/jar.txt
+      - name: Contrast is green
+        run: grep -q "JAR fail=0" /tmp/jar.txt
+
+      # The host adapter must be green with no Claude/Cursor binary on the runner: the mock
+      # host is what proves the file transport, and `detect` is what proves absence is a
+      # reportable state rather than a crash.
+      - name: Host adapter selftest
+        run: python -I scripts/hosts.py selftest | tee /tmp/hosts.txt
+      - name: Host adapter selftest is green
+        run: grep -q "fail=0" /tmp/hosts.txt
+
+      - name: Host detect exits 0 with no CLI binaries
+        run: |
+          set -eu
+          python -I scripts/hosts.py detect | tee /tmp/detect.txt
+          grep -q '^HOST qoder .*kind=mcp' /tmp/detect.txt
+          grep -q '^HOST mock .*kind=test ready=yes' /tmp/detect.txt
+
+      - name: Mock-host loop end to end
+        run: |
+          set -euo pipefail
+          W="$(mktemp -d)/proj"
+          mkdir -p "$W"
+          R="$(python -I scripts/fan.py init --root "$W" --name hostmock --kind code | sed -n 's/^RUN=//p')"
+          test -n "$R"
+          python -I scripts/fan.py task --root "$W" --run "$R" --id T01 \
+            --title "mock slice" --spec "Write the small file the spec names." \
+            --owns mock/T01-note.md --accept "hosts.py selftest"
+          python -I scripts/fan.py plan --root "$W" --run "$R"
+          python -I scripts/hosts.py launch --root "$W" --run "$R" --task T01 --host mock
+          L=""
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+            L="$(python -I scripts/hosts.py reap --root "$W" --run "$R" --task T01)"
+            echo "$L"
+            if echo "$L" | grep -q 'state=finished'; then break; fi
+            sleep 2
+          done
+          echo "$L" | grep -q 'state=finished'
+          echo "$L" | grep -q 'host_session=mock-T01-'
+          python -I scripts/fan.py done --root "$W" --run "$R" --task T01
+          python -I scripts/fan.py fold --root "$W" --run "$R" --skip-global-verify
+          test -f "$W/.fanout/$R/FOLD.md"
+          grep -q 'T01' "$W/.fanout/$R/FOLD.md"
+          echo "MOCKLOOP run=$R fold=ok handoff=ok"
+
+      # The README pictures come from this run, so CI runs the same script with the browser leg
+      # off: it asserts the exit code and the output of every step, and that all three gates fire —
+      # an overlapping split refused, a red --verify demoting a close, a DRIFT fold leaving FOLD.md
+      # untouched. It also fails if the board would print the runner's home path.
+      - name: Test-sample run (the docs pictures' source)
+        run: |
+          set -euo pipefail
+          python tools/demo.py --no-shots | tee /tmp/demo.txt
+          grep -q '^DEMO rc=0' /tmp/demo.txt
+          grep -q 'gates=overlap-refused,red-gate-refused,drift-refused' /tmp/demo.txt
+          grep -q 'model=none' /tmp/demo.txt
+
+      - name: Installer dry run writes nothing
+        run: |
+          set -eu
+          bash tools/install.sh --target claude --dry | tee /tmp/install.txt
+          grep -q '^INSTALL targets=1' /tmp/install.txt
+          grep -q 'NOTE dry-run-wrote-nothing' /tmp/install.txt
+          test ! -e "$HOME/.claude/skills/fanout-build"
+          test ! -e "$HOME/.claude/skills"
+
+      - name: Plugin manifests carry one version
+        run: |
+          python - <<'PY'
+          import json, re, sys
+          v = {}
+          for k in ("claude", "codex"):
+              path = "plugin/.%s-plugin/plugin.json" % k
+              with open(path, encoding="utf-8") as fh:
+                  v[k] = json.load(fh)["version"]
+          same = v["claude"] == v["codex"]
+          semver = bool(re.fullmatch(r"\d+\.\d+\.\d+", v["claude"]))
+          print("MANIFEST claude=%s codex=%s same=%s semver=%s" % (v["claude"], v["codex"], same, semver))
+          sys.exit(0 if same and semver else 1)
+          PY
+
+      - name: Repo publish gate
+        run: python tools/check_repo.py
+
+      - name: No file:// links in the docs
+        run: "! grep -rn 'file:///' --include='*.md' ."

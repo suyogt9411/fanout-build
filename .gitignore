@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.fanout/
+*.log
+*.png
+# the README pictures are shipped, everything else is scratch
+!docs/*.png
+# out/ is a demo run: absolute paths, a run id, and nothing a clone cannot regenerate
+out/
+.DS_Store
+Thumbs.db
+.venv/
+__pycache__

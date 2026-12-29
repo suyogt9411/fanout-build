@@ -1,0 +1,30 @@
+{
+  "name": "fanout-build",
+  "version": "1.1.0",
+  "description": "Split a large task into independent temporary chat sessions, fold each worker's on-disk handoff back into the main chat, then archive the sessions.",
+  "author": {
+    "name": "Suyog"
+  },
+  "license": "MIT",
+  "keywords": [
+    "fan-out",
+    "context-management",
+    "multi-session",
+    "orchestration",
+    "parallel-agents",
+    "agent-skills"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Fan-out Build",
+    "shortDescription": "Run one large task as N short-lived sessions",
+    "longDescription": "An orchestration skill for work that overflows a single context: app builds, refactors, doc sets, datasets, migrations, research audits and test suites. The main chat keeps only the plan and a per-wave digest while each unit runs in its own short-lived session. Deliverables move between sessions as files on disk, never as chat text, and each close is re-verified at fold time so a green claim cannot describe a stale tree. Ships a loopback monitor board with a card and progress jar per worker, plus dependency waves, ownership collision detection, mid-run rescaling and batch archiving.",
+    "category": "Productivity",
+    "developerName": "Suyog",
+    "defaultPrompt": [
+      "Split this build into fan-out sessions and run the loop.",
+      "Plan a fan-out run for this refactor: units, ownership, waves.",
+      "Fold wave 0 and give me the digest."
+    ]
+  }
+}
