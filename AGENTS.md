@@ -15,10 +15,10 @@ collaborator follows to probe a host this box has never seen (`host-checklist.md
 `gif.js` the docs loop).
 `tools/` holds the repo gate and plugin sync, the two installers (`install.sh`, `install.ps1`), the
 prior-art matrix, the pair that produces the README stills (`demo.py` runs the loop on a test
-sample and measures it into the committed `docs/demo-stats.json`; `make_docs_images.py` draws
-`docs/` from what that run wrote, captions included), `make_docs_gif.py` which films
-`docs/fanout.gif` off a live board, and `host_probe.sh`, the one-command host report the README and
-`CONTRIBUTING.md` ask outsiders to run.
+sample and measures it, `--stats docs/demo-stats.json` commits those numbers, and
+`make_docs_images.py` draws `docs/` from what that run wrote, captions included), `make_docs_gif.py`
+which films `docs/fanout.gif` off a live board, and `host_probe.sh`, the one-command host
+report the README and `CONTRIBUTING.md` ask outsiders to run.
 `plugin/` is the Claude Code / Codex packaging of the same skill, generated from the root.
 
 ## Editing rules
@@ -60,9 +60,9 @@ sample and measures it into the committed `docs/demo-stats.json`; `make_docs_ima
    of file and gets the same `node --check`, from `tools/check_repo.py`.
 10. **`docs/*.png` and `docs/fanout.gif` are generated, so they are regenerable — never hand-edit
     them.**
-    `python tools/demo.py && python tools/make_docs_images.py` redraws `unfold.svg/png`,
-    `timeline.svg/png` and `board-run.png` out of `out/demo/`, and the generator exits
-    `DOCS FAIL` on an SVG that is not well-formed XML. The demo sets `FANOUT_ANON=1` so the board
+    `python tools/demo.py --stats docs/demo-stats.json && python tools/make_docs_images.py` redraws
+    `unfold.svg/png`, `timeline.svg/png` and `board-run.png` out of `out/demo/`, and the generator
+    exits `DOCS FAIL` on an SVG that is not well-formed XML. The demo sets `FANOUT_ANON=1` so the board
     prints `~` instead of a home path; `out/` is gitignored precisely because a real run's JSON does
     contain one. `tools/check_repo.py` fails if a README image is missing, tiny, hotlinked, or has no
     alt text, or if that anon line is removed. The GIF comes from `python tools/make_docs_gif.py`,
@@ -92,11 +92,15 @@ sample and measures it into the committed `docs/demo-stats.json`; `make_docs_ima
 12. **A README number is a run measurement, or it does not go in.** The four captions under
    `docs/board-run.png` are built by `tools/make_docs_images.py:board_captions(meta)` out of the run
    metadata, and every figure in the README's `## Why this exists` section is cross-checked against
-   `docs/demo-stats.json` by `tools/check_repo.py`. `tools/demo.py` writes that file — committed,
-   because `out/` is gitignored — from the engine's own `PLAN` / `COLLISION` / `done` / `DRIFT`
-   stdout and the byte lengths of the files the run produced, and it exits nonzero the moment the
-   engine stops printing one of them. So a new claim means a new measurement beside it: typing
-   `5 units` over a 7-entry run is the defect this rule exists because it caught.
+   `docs/demo-stats.json` by `tools/check_repo.py`. That file is committed because `out/` is
+   gitignored, and `tools/demo.py` writes it **only** when `--stats` names it: the run measures itself
+   from the engine's own `PLAN` / `COLLISION` / `done` / `DRIFT` stdout and the byte lengths of the
+   files it produced, and it exits nonzero the moment the engine stops printing one of them — but a
+   byte figure is one box's measurement (a Linux runner got 3,696 B of `FOLD.md` against 3,899 B here,
+   4.9 s against 35 s), so an incidental CI run must not overwrite the artifact the docs are audited
+   against. Counts are gated exactly, bytes and wall clock within ±20%, and CI compares the run's shape
+   across platforms. So a new claim means a new measurement beside it: typing `5 units` over a 7-entry
+   run is the defect this rule exists because it caught.
 
 ## Checks before committing
 
@@ -111,7 +115,7 @@ python tools/sync_plugin.py           # refresh the plugin copy after any root e
 python tools/check_repo.py            # expect REPO pass=N fail=0
 python tools/prior_art_matrix.py --selftest   # expect MATRIXSELFTEST pass=14 fail=0
 python tools/demo.py --keep          # the loop end to end on a test sample -> out/demo/
-python tools/make_docs_images.py     # redraws docs/ from that run, captions read out of docs/demo-stats.json
+python tools/make_docs_images.py     # redraws docs/ from that run, captions derived from its metadata
 python tools/make_docs_gif.py        # refilms docs/fanout.gif off a live board (Chrome + node)
 ```
 

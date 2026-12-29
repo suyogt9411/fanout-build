@@ -385,9 +385,9 @@ def main():
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     import make_docs_images as mdi                                              # noqa: E402
     dsrc = rd("tools", "demo.py") or ""
-    ok('"docs", "demo-stats.json"' in dsrc,
-       "tools/demo.py mirrors the run metadata into docs/demo-stats.json, so the numbers survive a "
-       "gitignored out/")
+    ok('--stats' in dsrc and 'stats_out = os.path.abspath(a.stats)' in dsrc,
+       "tools/demo.py writes the committed stats file only when --stats names it, so a CI run on "
+       "Linux cannot rewrite an artifact the docs were measured against")
     ok('"captions": caps' in dsrc and "DEMO FAIL the engine never printed" in dsrc,
        "tools/demo.py refuses to write a metadata file whose caption inputs the engine never printed")
     fixture = len(re.findall(r'^    \("(T\d+)",', dsrc, re.M))
@@ -483,15 +483,34 @@ def main():
     w = why.group(1) if why else ""
     for want in ("%s task entries" % stats.get("tasks"), "%s planned units" % stats.get("units"),
                  "%s dependency waves" % pl.get("waves"), "--max-parallel %s" % pl.get("maxParallel"),
-                 "%s-byte `FOLD.md`" % format(stats.get("fold_bytes"), ","),
-                 "%s bytes per task" % stats.get("fold_per_task"),
-                 "%s bytes each handoff" % stats.get("handoff_avg"),
-                 "%s-byte handoff" % redg.get("handoff"),
-                 "%d seconds" % round(stats.get("seconds") or 0),
-                 "%d worker handoffs" % stats.get("handoff_files"),
-                 "zero model calls", col.get("b", "?"), col.get("file", "?"), redg.get("TASK", "?"),
-                 "bounded snapshot"):
-        ok(want in w, "the why section states %r, which docs/demo-stats.json backs" % want)
+                 "%d worker handoffs" % stats.get("handoff_files"), "zero model calls",
+                 col.get("b", "?"), col.get("file", "?"), redg.get("TASK", "?"), "bounded snapshot"):
+        ok(want in w, "the why section states %r, which docs/demo-stats.json backs exactly" % want)
+
+    def cited(pat, want, label, band=0.20):
+        """A number the README states, compared to the measurement it quotes. Structural claims above
+        are matched verbatim; bytes and wall clock are not, because docs/demo-stats.json is one box's
+        run (FOLD.md carries paths, so a Linux FOLD.md measured 3,696 B against 3,899 B, and the same
+        loop took 4.9 s on an ubuntu runner against 35 s here). A band still catches a stale or invented
+        figure — 46% off fails — while letting the docs survive a refresh on other hardware."""
+        m = re.search(pat, w)
+        got = float(m.group(1).replace(",", "")) if m else -1
+        ok(got > 0 and abs(got - want) <= max(band * float(want), 1),
+           "the why section's %s is %s, docs/demo-stats.json measured %s (+/-%d%%)"
+           % (label, got if got > 0 else "absent", want, band * 100))
+
+    cited(r"one ([\d,]+)-byte `FOLD\.md`", stats.get("fold_bytes", 0), "FOLD.md size")
+    cited(r"([\d,]+) bytes per task", stats.get("fold_per_task", 0), "fold bytes per task")
+    cited(r"([\d,]+) bytes each handoff", stats.get("handoff_avg", 0), "average handoff size")
+    cited(r"a ([\d,]+)-byte handoff", int(redg.get("handoff", 0) or 0), "the red gate's handoff")
+    # Wall clock is the one figure that is not even stable on one box (the same --no-shots run
+    # measured 35.2 s then 18.6 s here, because the mock double's children are process-bound), so the
+    # README states it as a bound on both platforms and the gate checks the bound, not the number.
+    ok("under a minute on the author" in w and float(stats.get("seconds") or 1e9) < 180,
+       "the why section says under a minute (measured %.1f s, bound 180)" % (stats.get("seconds") or 0))
+    run_secs = re.search(r"(\d+\.?\d*) s on (?:a|an) [^.]*ubuntu", w)
+    ok(bool(run_secs) and 0 < float(run_secs.group(1)) < 60,
+       "the why section quotes a runner timing under the 60 s bound CI re-measures on every push")
     ok("references/api.md" in w, "the why section points at the read-window contract")
     ok("## Why this exists" in (rd("README.md") or "") and
        (rd("README.md") or "").index("## Why this exists") < (rd("README.md") or "").index("## How a run unfolds"),
@@ -502,6 +521,21 @@ def main():
        "references/api.md documents the read window the why section quotes, from the live schema")
     ok("may be truncated" in api, "references/api.md quotes the truncation sentence")
     ok("demo-stats.json" in (rd("README.md") or ""), "docs/demo-stats.json is linked from the README")
+    # And the CI step that re-measures the run has to be replayable, not green-by-accident on one
+    # shell: it once wrote /tmp/ci-stats.json, which MSYS rewrites in argv but not inside a heredoc,
+    # so the step passed on the Linux runner and failed the first time it was run locally.
+    wf = rd(".github", "workflows", "checks.yml") or ""
+    step = "- name: Test-sample run" + wf.split("- name: Test-sample run", 1)[-1].split("\n      - name:")[0]
+    # comments are prose about the paths, so the gate reads only the commands
+    step = "\n".join(l for l in step.splitlines() if not l.strip().startswith("#"))
+    ok("fail-fast: false" in wf,
+       "CI runs every python leg to its own end, so a 3.11 failure cannot hide a 3.13 result")
+    ok("--no-shots" in step and "--stats out/ci-stats.json" in step,
+       "the CI demo step skips the browser and writes its measurements to a copy, not the committed file")
+    ok("/tmp" not in step,
+       "the CI demo step keeps its scratch files under out/ so the exact step replays in a Git Bash shell")
+    ok("DEMO_SHAPE" in step and "DEMOBOUND" in step,
+       "the CI demo step prints its own shape and timing verdicts, so a green run is evidence and not luck")
 
     # --- port docs, and the plugin mirror holding every piece (a wholly missing file, not drift)
     for rel in ("references/hosts.md", "references/host-facts.md",

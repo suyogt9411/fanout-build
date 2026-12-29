@@ -124,6 +124,9 @@ def main():
     ap.add_argument("--out", default=os.path.join(ROOT, "out", "demo"), help="where to write the run + images")
     ap.add_argument("--keep", action="store_true", help="keep the project tree instead of cleaning it")
     ap.add_argument("--no-shots", action="store_true", help="skip Chrome/Edge screenshots")
+    ap.add_argument("--stats", default="",
+                    help="also copy the run metadata to this path; docs/demo-stats.json is a committed "
+                         "artifact measured on one box, so it is refreshed only when asked for")
     a = ap.parse_args()
     t0 = time.time()
 
@@ -294,11 +297,16 @@ def main():
             "captions": caps}
     io.open(os.path.join(out_dir, "demo-meta.json"), "w", encoding="utf-8", newline="\n").write(
         json.dumps(meta, indent=1, sort_keys=True) + "\n")
-    # `out/` is gitignored (a real run's files carry paths), so the numbers the README cites are
-    # mirrored into docs/ and committed. tools/check_repo.py fails when the two disagree, which is
-    # what keeps a docs refresh from silently moving a figure a sentence still quotes.
-    io.open(os.path.join(ROOT, "docs", "demo-stats.json"), "w", encoding="utf-8", newline="\n").write(
-        json.dumps(meta, indent=1, sort_keys=True) + "\n")
+    # The committed mirror of that metadata — the file the README's figures are audited against.
+    # It is opt-in on purpose: CI runs this demo on Linux to prove the loop, and a byte-for-byte
+    # different measurement (FOLD.md carries paths, so the runner's shorter ones make it 3,696 B
+    # against 3,899 B here, and the same loop took 4.9 s there against 35 s) must not rewrite the artifact
+    # the docs are gated on. Refresh it deliberately: `python tools/demo.py --stats docs/demo-stats.json`.
+    stats_out = os.path.abspath(a.stats) if a.stats else ""
+    if stats_out:
+        io.open(stats_out, "w", encoding="utf-8", newline="\n").write(
+            json.dumps(meta, indent=1, sort_keys=True) + "\n")
+        print("DEMO stats=%s" % os.path.relpath(stats_out, ROOT).replace("\\", "/"))
     if not a.keep:
         shutil.rmtree(proj, ignore_errors=True)
     shots = ", ".join("%s=%s" % (n, "ok" if ok else "skipped") for n, ok in board) or "none (no browser or --no-shots)"
@@ -308,9 +316,9 @@ def main():
           % (",".join("%s=%d" % kv for kv in sorted(counts.items())), len(transcript)))
     # the byte figures the README's "why" section quotes, printed so a refresh can be eyeballed
     # against docs/demo-stats.json instead of being trusted
-    print("DEMO bytes fold=%d per_task=%d handoff(avg/max)=%d/%d over %d files log=%d -> docs/demo-stats.json"
+    print("DEMO bytes fold=%d per_task=%d handoff(avg/max)=%d/%d over %d files log=%d stats=%s"
           % (fold_bytes, meta["fold_per_task"], meta["handoff_avg"], meta["handoff_max"],
-             meta["handoff_files"], meta["log_bytes"]))
+             meta["handoff_files"], meta["log_bytes"], stats_out or "out/demo only (--stats to commit)"))
     return 0
 
 

@@ -47,14 +47,20 @@ invariants the gates enforce. The short version:
 - **`scripts/monitor.html` is executable code.** One nested quote in its inline script broke the
   board in every browser while every text check still passed, so `watch.py check` runs
   `node --check` on it. Same for `scripts/gif.js`.
-- **`docs/*.png` and `docs/fanout.gif` are generated.** `python tools/demo.py &&
-  python tools/make_docs_images.py` redraws the stills from the test-sample run;
+- **`docs/*.png` and `docs/fanout.gif` are generated.** `python tools/demo.py --stats
+  docs/demo-stats.json && python tools/make_docs_images.py` redraws the stills and the committed
+  measurements from the test-sample run;
   `python tools/make_docs_gif.py` redraws the loop from a live board. Never hand-edit them.
 - **A README number is a measurement, not prose.** `docs/demo-stats.json` holds what
   `tools/demo.py` measured on the published run — the engine's own `PLAN` / `COLLISION` / `done` /
   `DRIFT` lines plus the byte lengths of the files it wrote — and `tools/check_repo.py` fails when the
   `## Why this exists` figures, the four `board-run.png` captions or the run metadata stop agreeing.
   Refresh the docs and the sentences that quote them move in the same commit, or the gate says so.
+  The file is written only when `--stats` names it: `FOLD.md` embeds paths and a Linux runner measured
+  3,696 bytes against the 3,899 here, so an incidental CI run must not overwrite the artifact the docs
+  are audited against. Counts are gated exactly, byte figures and wall clock inside a ±20% band; CI
+  re-runs the demo, asserts the run's *shape* (units, waves, statuses, the collision and drift ids)
+  did not move, and separately proves its own run stayed under 60 seconds.
 - **Budgets:** `SKILL.md` body ≤16 KB, frontmatter `description` ≤1024 chars. Long prose goes to
   `references/`, which is read on demand.
 - **Bump `version`** in `plugin/.claude-plugin/plugin.json` and `plugin/.codex-plugin/plugin.json` on
@@ -69,7 +75,7 @@ python -I scripts/hosts.py selftest      # SELFTEST pass=359 fail=0
 python -I scripts/watch.py check         # CHECK   pass=66  fail=0
 python -I scripts/jar.py                 # JAR     fail=0
 bash tools/host_probe.sh                 # PROBE   verdict=pass, on the mock host
-python tools/check_repo.py               # REPO    pass=318 fail=0
+python tools/check_repo.py               # REPO    pass=323 fail=0
 python tools/sync_plugin.py --check      # SYNC    drift=0
 ```
 

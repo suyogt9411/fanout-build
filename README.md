@@ -44,8 +44,9 @@ The failure this replaces is not a slow agent. It is a capable agent that runs o
    byte-identical rather than summarising a green run that never was.
 
 The loop is `fan.py`, not a model call: 5 planned units, 3 dependency waves, `--max-parallel 3`,
-zero model calls, 35 seconds on the `mock` test double, reproducible with `python tools/demo.py` and
-no network. It is here instead of `/fork` — a fork inherits the history that filled the window —
+zero model calls, and under a minute on the author's Windows box — 4.9 s on a GitHub ubuntu-latest
+runner, re-measured by CI on every push. `docs/demo-stats.json` holds the run's own measurements and
+`tools/check_repo.py` refuses a doc that has fallen behind them. It is here instead of `/fork` — a fork inherits the history that filled the window —
 instead of a hand-written tmux script, which has nothing to fold and nothing to gate, and instead of
 one session editing 40 files, which has neither an ownership check nor a per-task gate.
 
@@ -57,8 +58,9 @@ is faster. `SKILL.md` says so and [Limits](#limits) keeps the honest list.
 Every picture below comes out of one real run of the loop on a test sample, not out of a mock-up.
 `python tools/demo.py` drives the engine end to end against the `mock` host — 7 task entries (5
 planned units in 3 waves), zero model calls, no network — and writes the run's own measurements into
-`demo-meta.json`, mirrored to [docs/demo-stats.json](docs/demo-stats.json) so every byte count quoted
-above is auditable. `python tools/make_docs_images.py` renders what that run left on disk:
+`demo-meta.json`; `--stats docs/demo-stats.json` copies them into the committed
+[docs/demo-stats.json](docs/demo-stats.json) that every byte count above is audited against (opt-in,
+because a Linux runner measures different bytes and a CI job must not rewrite a doc artifact). `python tools/make_docs_images.py` renders what that run left on disk:
 `run.json`, `log.jsonl`, `FOLD.md` and four frames of the live board, with the four captions under
 `board-run.png` built out of that metadata rather than typed. Re-run those two commands and every
 number in the images moves with the run — and `tools/check_repo.py` fails if the README or a caption
@@ -310,7 +312,8 @@ python -I scripts/watch.py check        # 66 assertions: docs vs code, no invent
 python -I scripts/jar.py                # contrast sweep, AA on every hue
 bash tools/install.sh --target claude --dry   # PLAN lines + NOTE dry-run-wrote-nothing
 python tools/check_repo.py              # spec frontmatter, links, plugin copy, local-path leaks, README images
-python tools/demo.py                    # the run behind docs/*.png: 7 entries, 0 model calls, -> docs/demo-stats.json
+python tools/demo.py --no-shots        # the run behind docs/*.png: 7 entries, 0 model calls
+python tools/demo.py --stats docs/demo-stats.json   # only to refresh the committed measurements
 python tools/make_docs_images.py        # redraws docs/ from out/demo and prints the four derived captions
 python tools/make_docs_gif.py           # films docs/fanout.gif off a live board (needs Chrome + node)
 bash tools/host_probe.sh                # PROBE verdict=pass hosts=mock — the collaborator host report, on the double
@@ -348,7 +351,7 @@ plugin/                   Claude Code + Codex plugin: manifests + a copy of the 
 .claude-plugin/           marketplace.json, what `claude plugin marketplace add` reads
 tools/install.sh          installer for qoder / claude / cursor skill folders (bash)
 tools/install.ps1         the same contract on Windows PowerShell
-tools/demo.py             deterministic mock-host run + board screenshots -> out/demo/
+tools/demo.py             deterministic mock-host run + board screenshots -> out/demo/ (--stats commits it)
 tools/make_docs_images.py draws docs/unfold.svg, docs/timeline.svg and docs/board-run.png from out/demo/
 tools/make_docs_gif.py    films one live card through six phases -> docs/fanout.gif (needs Chrome + node)
 tools/host_probe.sh       the one-command host report a collaborator runs on a box with claude or cursor

@@ -12,6 +12,9 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     strategy:
+      # Without this, the first Python leg to fail cancels the other two, and a push gets one real
+      # failure report plus two "cancelled" that hide whether 3.10 and 3.13 were otherwise green.
+      fail-fast: false
       matrix:
         python-version: ["3.10", "3.12", "3.13"]
     steps:
@@ -94,10 +97,45 @@ jobs:
       - name: Test-sample run (the docs pictures' source)
         run: |
           set -euo pipefail
-          python tools/demo.py --no-shots | tee /tmp/demo.txt
-          grep -q '^DEMO rc=0' /tmp/demo.txt
-          grep -q 'gates=overlap-refused,red-gate-refused,drift-refused' /tmp/demo.txt
-          grep -q 'model=none' /tmp/demo.txt
+          mkdir -p out
+          python tools/demo.py --no-shots --stats out/ci-stats.json | tee out/demo.txt
+          grep -q '^DEMO rc=0' out/demo.txt
+          grep -q 'gates=overlap-refused,red-gate-refused,drift-refused' out/demo.txt
+          grep -q 'model=none' out/demo.txt
+          # The README says the loop is a matter of seconds, so the runner checks its own number
+          # instead of inheriting the author's. --stats writes a temp copy: the committed file is one
+          # box's measurement and an incidental CI run must not overwrite what the docs are gated on.
+          # The temp copy lives under out/ rather than /tmp so the step replays verbatim in a Git Bash
+          # shell too: MSYS rewrites an argv path like /tmp/x but not the same literal inside a heredoc,
+          # which is how this step looked green on Linux and broke the first time it was replayed.
+          SECS="$(sed -n 's/^DEMO rc=0 secs=\([0-9.]*\).*/\1/p' out/demo.txt)"
+          test -n "$SECS"
+          python -c "import sys; sys.exit(0 if 0 < float(sys.argv[1]) < 60 else 1)" "$SECS"
+          echo "DEMOBOUND secs=$SECS bound=60"
+          # And the run's *shape* may not depend on the box. Bytes and wall clock do move (FOLD.md
+          # embeds paths, so a runner's short ones made it 3,696 B against 3,899 B here, and the same
+          # loop ran 4.9 s against 35 s); the counts and the ids the captions quote must not.
+          python - <<'PY'
+          import json
+          KEYS = ("units", "tasks", "planned_waves", "max_parallel", "model_calls", "host",
+                  "statuses", "handoff_files", "gates")
+          CAPS = ("plan", "collision", "drift", "in_flight")
+
+
+          def shape(path):
+              d = json.load(open(path, encoding="utf-8"))
+              c = dict(d.get("captions") or {})
+              c.pop("red_gate", None)          # it carries a handoff byte length, which moves
+              return {k: d.get(k) for k in KEYS}, {k: c.get(k) for k in CAPS}
+
+
+          ka, ca = shape("docs/demo-stats.json")
+          kb, cb = shape("out/ci-stats.json")
+          drift = {k: (ka[k], kb[k]) for k in KEYS if ka[k] != kb[k]}
+          drift.update({k: (ca[k], cb[k]) for k in CAPS if ca[k] != cb[k]})
+          print("DEMO_SHAPE compared=%d drift=%s" % (len(KEYS) + len(CAPS), drift or "none"))
+          raise SystemExit(1 if drift else 0)
+          PY
 
       - name: Installer dry run writes nothing
         run: |
