@@ -15,6 +15,7 @@ instead of quietly producing a black square. No network beyond localhost; nothin
 
 import argparse
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -54,6 +55,8 @@ def main():
     ap.add_argument("--budget", type=int, default=12000, help="virtual-time ms so the 1.5s poll lands")
     ap.add_argument("--min", type=int, default=20000, help="reject a PNG smaller than this")
     ap.add_argument("--bin", dest="bin", help="explicit chrome/edge path")
+    ap.add_argument("--keep-profile", action="store_true",
+                    help="leave the throwaway Chrome profile dir on disk (for debugging a render)")
     a = ap.parse_args()
 
     url = a.url or ("http://127.0.0.1:%d/" % a.port if a.port else None)
@@ -67,7 +70,13 @@ def main():
            "--force-device-scale-factor=%g" % a.scale, "--virtual-time-budget=%d" % a.budget,
            "--screenshot=" + out, url]
     env = dict(os.environ, NO_PROXY="*", no_proxy="*")
-    r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=180)
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=180)
+    finally:
+        # A headless Chrome profile is 4-6 MB and nobody reads it twice; without this a run that
+        # takes a dozen board frames leaves a dozen directories behind in TEMP.
+        if not a.keep_profile:
+            shutil.rmtree(profile, ignore_errors=True)
     for _ in range(20):
         if os.path.exists(out) and os.path.getsize(out) > 0:
             break

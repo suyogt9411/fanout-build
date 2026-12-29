@@ -890,7 +890,18 @@ def pid_alive(pid):
     if os.name == "nt":
         return windows_alive(pid)
     if os.path.isdir("/proc"):
-        return os.path.isdir("/proc/%d" % pid)
+        if not os.path.isdir("/proc/%d" % pid):
+            return False
+        # A child that exited and has not been reaped by its parent stays in /proc as a zombie.
+        # Windows has no such state, so the same code reads a dead worker as running on Linux --
+        # and `stop` then escalates SIGINT/SIGTERM/SIGKILL against a process that is already gone.
+        try:
+            raw = io.open("/proc/%d/stat" % pid, "rb").read().decode("utf-8", "replace")
+            close = raw.rindex(")")          # comm may hold spaces and parens; state follows the last one
+            state = raw[close + 2:close + 3]
+        except (OSError, ValueError):
+            return True
+        return state != "Z"
     try:
         os.kill(pid, 0)
     except PermissionError:
@@ -1124,7 +1135,10 @@ def one_launch(root, run, d, st, t, host, a, suffix="", stdin_prompt=None, extra
     if spec["kind"] == "cli" and not binp:
         out("LAUNCH %s refused host=%s bin=absent candidates=%s" % (tid, host, ",".join(spec["bin"])))
         out("NEXT install %s, or: launch --task %s --host mock" % (spec["bin"][0], tid))
-        if not a.dry:
+        if a.dry:
+            # nothing was written and nothing will be, whatever the exit code says about the binary
+            out("NOTE dry=yes wrote=no state=untouched")
+        else:
             board(root, run, tid, "blocker", "host %s is not installed on this box" % host)
         return E_NOBIN
     rec = (probe(host) if a.dry else get_probe(root, run, d, host)) if spec["kind"] == "cli" else {}
@@ -1135,7 +1149,9 @@ def one_launch(root, run, d, st, t, host, a, suffix="", stdin_prompt=None, extra
             tid, host, ",".join(missing)))
         out("NEXT re-probe with: verify --host %s --refresh, or accept the risk with --allow-unverified"
             % host)
-        if not a.dry:
+        if a.dry:
+            out("NOTE dry=yes wrote=no state=untouched")
+        else:
             board(root, run, tid, "blocker", "%s refuses: %s unverified" % (host, ",".join(missing)))
         return E_ASSERT
     if a.dry:
@@ -1721,6 +1737,32 @@ def cmd_selftest(a):
         finally:
             shutil.rmtree(clean, ignore_errors=True)
         check("ready" in (load_state(d)["tasks"][0]["status"]), "launch --dry left status=ready")
+
+        # The runner has no vendor CLI on PATH and the author's box does, so the absent-binary leg
+        # is forced here rather than inherited from the machine: `bin_path` honours a
+        # FANOUT_BIN_<HOST> override, and a path that does not exist resolves to "absent".
+        pid_dir = os.path.join(d, "pids")
+        had = sorted(os.listdir(pid_dir)) if os.path.isdir(pid_dir) else []
+        rc, text = call(["launch", "--task", "T01", "--host", "qodercli", "--dry"], tmp, run,
+                        env={"FANOUT_BIN_QODERCLI": os.path.join(tmp, "no-such-qoder-cli")})
+        check(rc == E_NOBIN and "bin=absent" in text and "dry=yes" in text,
+              "launch --dry on an absent host refuses, says so, and still reports dry=yes")
+        has = sorted(os.listdir(pid_dir)) if os.path.isdir(pid_dir) else []
+        check(had == has, "an absent-host dry launch wrote no pid state")
+        rc, text = call(["launch", "--task", "T01", "--host", "qodercli", "--dry"], tmp, run)
+        check(rc in (E_OK, E_NOBIN, E_ASSERT), "launch --dry on the real host returns a known code")
+
+        # Liveness before signalling: a zombie is not a running worker (see pid_alive).
+        quick = spawn([PY, "-I", "-c", "raise SystemExit(0)"], tmp, "",
+                      os.path.join(d, "logs", "T00.out.jsonl"),
+                      os.path.join(d, "logs", "T00.err.txt"))
+        settled = False
+        for _i in range(60):
+            if pid_alive(quick) is False:
+                settled = True
+                break
+            time.sleep(0.1)
+        check(bool(quick) and settled, "an exited, unreaped child reads as not alive")
 
         # -- launch -> reap -> done -> fold, the whole loop on the mock host --
         rc, text = call(["launch", "--task", "T01", "--host", "mock"], tmp, run)

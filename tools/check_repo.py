@@ -265,6 +265,13 @@ def main():
     ok("FANOUT_ANON" in (rd("references", "monitor.md") or ""),
        "references/monitor.md documents FANOUT_ANON")
 
+    # --- a capture tool that leaves its browser profile in TEMP is a leak with a gate on it -----
+    snap_src = rd("scripts", "snap.py") or ""
+    ok("shutil.rmtree(profile" in snap_src,
+       "scripts/snap.py removes the Chrome profile dir it makes")
+    ok("pid_alive" in (rd("scripts", "hosts.py") or "") and 'state != \"Z\"' in (rd("scripts", "hosts.py") or ""),
+       "scripts/hosts.py treats an unreaped zombie as not alive (the Linux liveness trap)")
+
     # --- port docs, and the plugin mirror holding every piece (a wholly missing file, not drift)
     for rel in ("references/hosts.md", "references/host-facts.md",
                 "tools/install.sh", "tools/install.ps1"):
