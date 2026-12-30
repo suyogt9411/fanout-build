@@ -558,8 +558,21 @@ def main():
        % (embeds[0] if embeds else 0, fences[0] if fences else 0))
     ok(len(embeds) >= 4, "the README carries %d embedded frames, not a wall of prose" % len(embeds))
     rtxt = rd("README.md") or ""
-    ok("## Sixty seconds" in rtxt and rtxt.index("## Sixty seconds") < rtxt.index("## Why this exists"),
-       "the README leads with the 60-second start, ahead of the argument for it")
+    ok("## Three commands" in rtxt and rtxt.index("## Three commands") < rtxt.index("## Why this exists"),
+       "the README leads with the three-command start, ahead of the argument for it")
+    # A heading may not advertise a figure nothing measures. `## Sixty seconds` was true — install 1.2 s
+    # plus init 0.25 s, three reps, a scratch HOME outside the source tree — but it was the only number on
+    # the front page with no gate behind it, and it promised wall clock to a reader whose real cost is the
+    # agent's first turn, not the shell's. The lead section is now named for what a gate can count.
+    heads = [l[3:].strip() for l in rlines if l.startswith("## ")]
+    NUM = re.compile(r"\b\d+\b|\b(?:seconds?|secs?|minutes?|mins?|dozens?|one|two|three|four|five|"
+                     r"six|seven|eight|nine|ten)\b", re.I)
+    timed = [h for h in heads if NUM.search(h) and h != "Three commands"]
+    ok(not timed, "no README heading carries a number its gates do not count (%s)" % ", ".join(timed))
+    if fences and len(fences) >= 2:
+        block = [l for l in rlines[fences[0]:fences[1]]
+                 if l.strip() and not l.strip().startswith(("#", "```"))]
+        ok(len(block) == 3, "the lead block is %d command lines, which is what its heading counts" % len(block))
     for rel in ("references/why.md", "references/walkthrough.md"):
         ok(bool(rd(*rel.split("/"))), "%s exists — the case study the README no longer carries" % rel)
         ok(rel in rtxt, "%s is linked from the README" % rel)

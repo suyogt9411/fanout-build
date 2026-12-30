@@ -105,7 +105,8 @@ report the README and `CONTRIBUTING.md` ask outsiders to run.
 
 13. **The README is a front page, not a paper, and `tools/check_repo.py` keeps it one.** Shape gates:
     ≤260 lines, ≤2,600 words, a picture above the first code fence, a fence inside the first 40 lines,
-    ≥4 embedded frames, and `## Sixty seconds` before `## Why this exists` — measured against a census of
+    ≥4 embedded frames, `## Three commands` before `## Why this exists`, no heading carrying an ungated
+    number, and exactly three command lines in the lead block — measured against a census of
     fourteen popular agent/dev-tool READMEs (codex 519 words, vite 442, paru 463, playwright 1453), all
     of them under this cap. The case study lives in `references/why.md` and `references/walkthrough.md`,
     and the gates hold both ends: each must exist, be linked from the README, and keep the audit-chain
@@ -116,8 +117,14 @@ report the README and `CONTRIBUTING.md` ask outsiders to run.
     the board's own hexes from `scripts/monitor.html` and the resize recipe. Regenerate art with the
     image tool, never by hand-editing pixels, and never put a screenshot there — the four real frames are
     `docs/board-run.png`.
+    The lead heading is `## Three commands`, not `## Sixty seconds`. The old name was honest (install 1.2 s
+    + init 0.25 s, three reps into a scratch `HOME`, measured 2026-12-30) but it was the one figure on the
+    front page with nothing gating it, and a wall-clock heading covers a human pasting while the reader's
+    actual cost is the agent's first turn. A heading names a countable fact or it names nothing: the gate
+    fails on any digit or time word in an H2, so a future edit either keeps the promise provable or moves
+    the number into `## Why this exists`, where `DEMOBOUND` and the ±20% bands already back it.
     Every one of those gates was mutation-tested before it was trusted: refilling the README with a long
-    section, deleting the 60-second block, dropping two frames, moving the argument above the start,
+    section, gutting the three-command block, dropping two frames, moving the argument above the start,
     relabelling the art as a screenshot, stubbing `docs/banner.png` to 1 KB, deleting an audit token from
     `references/why.md`, quoting a stale gate count — fourteen mutations, each caught by a named FAIL and
     each restored afterwards, so a green run means the gate can see the damage it claims to prevent.

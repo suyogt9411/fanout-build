@@ -11,7 +11,7 @@ session; on a CLI host it is a headless child process. Same commands, same gates
 the work that keeps running into the limit: app builds, refactors, doc sets, datasets, migrations,
 research audits, test suites.
 
-## Sixty seconds
+## Three commands
 
 ```bash
 bash tools/install.sh --target claude      # or qoder · cursor · all   (--dry prints the plan)
@@ -152,7 +152,7 @@ python -I scripts/fan.py selftest        # SELFTEST pass=60 fail=0   the engine
 python -I scripts/hosts.py selftest      # SELFTEST pass=359 fail=0  the adapter, on the mock host
 python -I scripts/watch.py check         # CHECK   pass=66  fail=0   docs vs code, no invented surface
 python -I scripts/jar.py                 # JAR     fail=0            contrast AA on every hue
-python tools/check_repo.py               # REPO    pass=394 fail=0   links, leaks, plugin copy, README numbers, front-page shape
+python tools/check_repo.py               # REPO    pass=396 fail=0   links, leaks, plugin copy, README numbers, front-page shape
 python tools/demo.py --no-shots          # the run the pictures came from: 7 entries, 0 model calls
 bash tools/host_probe.sh                 # PROBE   verdict=pass      the collaborator host report
 bash tools/publish.sh --dry-run          # the five repo gates
