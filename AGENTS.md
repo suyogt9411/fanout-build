@@ -121,6 +121,11 @@ report the README and `CONTRIBUTING.md` ask outsiders to run.
     relabelling the art as a screenshot, stubbing `docs/banner.png` to 1 KB, deleting an audit token from
     `references/why.md`, quoting a stale gate count — fourteen mutations, each caught by a named FAIL and
     each restored afterwards, so a green run means the gate can see the damage it claims to prevent.
+    The band is 27 `ok()` call sites; the gate's own count moved 323 -> 394 with it, because the per-link
+    and per-published-file loops iterate over the two new docs and the links that reach them. `REPO
+    pass=N` in the README and `CONTRIBUTING.md` is that count, and it is a gate now, so the number in the
+    docs is measured at the commit that prints it — a claim of "+N gates" belongs in a commit message
+    only beside both counts, never as a guess.
 
 ## Checks before committing
 
