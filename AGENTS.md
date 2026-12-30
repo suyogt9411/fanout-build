@@ -127,12 +127,12 @@ report the README and `CONTRIBUTING.md` ask outsiders to run.
     section, gutting the three-command block, dropping two frames, moving the argument above the start,
     relabelling the art as a screenshot, stubbing `docs/banner.png` to 1 KB, deleting an audit token from
     `references/why.md`, quoting a stale gate count, restoring the `## Sixty seconds` heading, growing the
-    lead block to four commands — 21 mutations, each caught by a named FAIL and each restored afterwards,
+    lead block to four commands, pasting a live commit sha into an issue form's sample output — 22 mutations, each caught by a named FAIL and each restored afterwards,
     so a green run means the gate can see the damage it claims to prevent. The harness lives in `out/`
     (gitignored, like every measurement) and its stale-count case reads the number out of the README
     instead of hardcoding it, so it cannot rot into an assertion about a string that no longer exists.
-    The band is 32 `ok()` call sites — 27 for the front page and the two reference docs, 5 for the
-    link-share card — and the gate's own count moved 323 -> 401 with it, because the per-link and
+    The band is 33 `ok()` call sites — 27 for the front page and the two reference docs, 5 for the
+    link-share card, 1 on the issue-form sample — and the gate's own count moved 323 -> 403 with it, because the per-link and
     per-published-file loops iterate over the new docs and the links that reach them. `REPO pass=N` in the
     README and `CONTRIBUTING.md` is that count, and it is a gate now, so the number in the docs is
     measured at the commit that prints it — a claim of "+N gates" belongs in a commit message only beside
@@ -144,6 +144,14 @@ report the README and `CONTRIBUTING.md` ask outsiders to run.
     ships and a human uploads it from **Settings -> General -> Social preview**. A gate on the artifact is
     the part an API call could never have given: a green run means the card still exists, is still the
     right shape, still fits the 1 MB cap, and is still derived from the committed banner.
+    The same reasoning retired the last history-dependent claim on the page: `.github/ISSUE_TEMPLATE/
+    host-report.yml` used to paste `repo_sha=b675f63` into its sample output, which is a pointer into
+    mutable history — that commit's own message still says three earlier commits "read as unlinked on the
+    profile", which stopped being true when GitHub re-anchored the numeric noreply form to the renamed
+    account (all 12 commits on `main` now resolve to `suyogt9411`, checked through the API on 2026-12-30).
+    Rewriting the message to drop the paragraph would change 9 of 12 SHAs, leave the tree byte-identical
+    and change nothing a reader sees, so it stays. A gate now rejects any `repo_sha=<hex>` in a form
+    placeholder, so the sample can never again point at a commit a rewrite could orphan.
 
 ## Checks before committing
 

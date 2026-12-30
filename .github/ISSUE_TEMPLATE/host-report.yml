@@ -98,7 +98,7 @@ body:
       render: text
       placeholder: |
         === FANOUT HOST PROBE ===================================================
-        date=2026-12-30T02:10:11Z repo_sha=b675f63 interpreter=Python 3.12.7
+        date=2026-12-30T02:10:11Z repo_sha=<git rev-parse --short HEAD> interpreter=Python 3.12.7
         ...
     validations:
       required: true
