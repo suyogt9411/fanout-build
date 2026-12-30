@@ -18,7 +18,7 @@ machinery, where the win is compression — a worker reads 200 pages, returns 40
 **Files are the transport, transcripts are not.** `read_chat_session` is a bounded window
 (≤5 turns, ≤8000 chars per item, tool output off by default): folding code through chat loses
 bytes and burns the context you were trying to save. Each worker writes its deliverable into the
-project plus a 5-field handoff file; the main session reads the digest (1–3 KB per wave).
+project plus a 5-field handoff; the main session reads the digest (1–3 KB per wave).
 
 **The board is the interface.** `watch.py up` right after `init`, its tab kept open in Qoder's
 in-app browser all run: progress facts go to the board, not to chat, so nobody opens a
@@ -27,26 +27,25 @@ sub-session to ask how far a worker got.
 **Never build your own board.** `watch.py` + `monitor.html` are the only UI a run gets: no
 `dashboard.html` in the run dir, no `file://` page, no Chrome or any external browser. `up` prints
 the `node_repl` lines that open the in-app tab and names a hand-rolled board it finds. A written page
-is a snapshot; the served one polls live. A server that will not start is `down` then `up` with
-`monitor.log` read and `state` printed — never a reason to hand-write one.
+is a snapshot; the served one polls live. A server that will not start: `down`, `up`, read `monitor.log`, print
+`state` — never a reason to hand-write one.
 
-FAN OUT ONLY WHEN the work is ≥3 units that each own disjoint outputs. For 1–2 units, or anything needing tight back-and-forth, use `Agent` subagents
-— same context saving, no session lifecycle, cheaper.
+FAN OUT ONLY WHEN the work is ≥3 units that each own disjoint outputs. For 1–2 units, or tight back-and-forth, use `Agent` subagents — same context
+saving, no session lifecycle, cheaper.
 
 ## The loop
 
 Work from the project root — every `fan.py` subcommand finds `.fanout/` by walking up from
 the cwd, so `--root` is optional and the run defaults to `.fanout/latest`. Engine: `python -I
 "$SKILL_DIR/scripts/fan.py"`; `watch.py` and `hosts.py` sit beside it.
-`$SKILL_DIR` is the directory holding this SKILL.md — `~/.qoder/skills/fanout-build` for a Qoder user
-install, `<project>/.claude/skills/fanout-build` for a project one; resolve it once and reuse it
-(PowerShell: `$SKILL_DIR = "$env:USERPROFILE\.qoder\skills\fanout-build"`).
+`$SKILL_DIR` is the directory holding this SKILL.md — `~/.qoder/skills/fanout-build` (Qoder),
+`<project>/.claude/skills/fanout-build` (project); resolve it once and reuse it.
 
 1. **init** — `fan.py init --name app --kind code --max-parallel 4 [--out-dir out]`
    `--kind` picks the brief template and the acceptance rules (see Task kinds). Creates
    `.fanout/<run>/` (`brief.md`, `tasks/`, `handoff/`, `run.json`), prints the run id,
    points `.fanout/latest` at it. Add `--workspace-id <id from list_workspaces>` so children
-   share roots; unbound sessions get their own folder and still work, because prompt paths are
+   share roots; unbound sessions get their own folder and still work — prompt paths are
    absolute. Then `watch.py up`; paste its `node_repl` lines — the tab opens in Qoder's in-app
    browser, never an external one.
 2. **brief** — fill `.fanout/<run>/brief.md`: stack with pinned versions, directory map, the
@@ -94,8 +93,7 @@ install, `<project>/.claude/skills/fanout-build` for a project one; resolve it o
    tab. It stops their runs; history stays recoverable. Then `fan.py doctor` (WARNs a stale green, fails a missing
    deliverable) and report the digest.
 9. **permanent delete is the user's** — the agent route is blocked
-   (`chat.sessions delete` → `available:false`, and Settings → Archived → delete
-   results is human-only). Tell the user: Settings → Archived → filter → delete, or the
+   (`chat.sessions delete` → `available:false`). Tell the user: Settings → Archived → filter → delete, or the
    session menu → Permanently delete.
 
 ## Hosts
@@ -129,7 +127,7 @@ in-flight never passes 97 — and `emit` is display-only, so a card goes stale, 
 lie. `dispatch` puts the report rule in every child prompt: workers `emit` their own ack/turn/report
 lines, so the feed fills without relaying. `state`/`status` (alias)
 print the same board as text with no server — how the orchestrator reads progress when it owes a
-reply; `check` fails if this section or the reference drifts off code. Launch, report kinds, lifecycle, the HTTP surface (`/`, `/api/state`,
+reply; `check` fails if this section drifts off code. Launch, report kinds, lifecycle, the HTTP surface (`/`, `/api/state`,
 `/healthz`): [references/monitor.md](references/monitor.md).
 
 ## Task kinds
@@ -224,3 +222,5 @@ python tools/check_repo.py
 - [scripts/fan.py](scripts/fan.py) — run state, waves, child prompts, fold digest, archive batches. [scripts/watch.py](scripts/watch.py) — board engine (`monitor.html` is its UI); [scripts/hosts.py](scripts/hosts.py) — host adapter.
 - [references/monitor.md](references/monitor.md) — launch, report kinds, lifecycle. [references/host-facts.md](references/host-facts.md) — the cited per-host matrix behind `hosts.py`.
   [references/prior-art.md](references/prior-art.md) — prior fan-out skills, and the split this one is not.
+- [references/why.md](references/why.md) — the case study. [references/walkthrough.md](references/walkthrough.md)
+  — the run behind the published pictures, refusals verbatim.

@@ -1,6 +1,6 @@
 {
   "name": "fanout-build",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "Split a large task into independent temporary chat sessions, fold each worker's on-disk handoff back into the main chat, then archive the sessions.",
   "author": {
     "name": "Suyog"

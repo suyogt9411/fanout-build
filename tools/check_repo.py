@@ -107,9 +107,10 @@ def main():
         ok(re.search(r"\b(use|when|for)\b", desc, re.I) is not None,
            "description states when to use the skill")
     ok(len((skill or "").encode()) <= BODY_FAIL,
-       "SKILL.md body is %d B (fail over %d B)" % (len((skill or "").encode()), BODY_FAIL))
+       "SKILL.md is %d B (fail over %d B)" % (len((skill or "").encode()), BODY_FAIL))
     ok(len((skill or "").encode()) <= BODY_WARN,
-       "SKILL.md body is %d B (warn over %d B)" % (len((skill or "").encode()), BODY_WARN))
+       "SKILL.md is %d B whole-file (budget %d B: the frontmatter is injected every turn too)"
+       % (len((skill or "").encode()), BODY_WARN))
 
     for rel, text in docs():
         for m in re.finditer(r"\]\(([^)\s]+)\)", text):
@@ -537,6 +538,50 @@ def main():
     ok("DEMO_SHAPE" in step and "DEMOBOUND" in step,
        "the CI demo step prints its own shape and timing verdicts, so a green run is evidence and not luck")
 
+    # --- the front page stays a front page -------------------------------------------------
+    # The README grew to 448 lines / 4,697 words of case study, which is nine times openai/codex's
+    # README and three times playwright's: a reader had to finish an essay before meeting a command.
+    # The prose moved to references/why.md and references/walkthrough.md, and these gates are what
+    # keep it moved — measured against the cohort census, not against taste.
+    rlines = (rd("README.md") or "").splitlines()
+    rbody = [l for l in rlines if not l.strip().startswith("<!--")]
+    words = len(re.findall(r"[A-Za-z']+", " ".join(rbody)))
+    fences = [i + 1 for i, l in enumerate(rlines) if l.strip().startswith("```")]
+    embeds = [i + 1 for i, l in enumerate(rlines) if l.strip().startswith("![")]
+    ok(len(rlines) <= 260, "the README is %d lines (cap 260: a front page, not a paper)" % len(rlines))
+    ok(words <= 2600, "the README is %d words (cap 2600; codex 519, vite 442, playwright 1453)" % words)
+    ok(fences and fences[0] <= 40,
+       "the README's first command block is at line %s (cap 40: copy-paste before reading)"
+       % (fences[0] if fences else "never"))
+    ok(embeds and fences and embeds[0] < fences[0],
+       "the README shows a picture (line %d) before it shows a command (line %s)"
+       % (embeds[0] if embeds else 0, fences[0] if fences else 0))
+    ok(len(embeds) >= 4, "the README carries %d embedded frames, not a wall of prose" % len(embeds))
+    rtxt = rd("README.md") or ""
+    ok("## Sixty seconds" in rtxt and rtxt.index("## Sixty seconds") < rtxt.index("## Why this exists"),
+       "the README leads with the 60-second start, ahead of the argument for it")
+    for rel in ("references/why.md", "references/walkthrough.md"):
+        ok(bool(rd(*rel.split("/"))), "%s exists — the case study the README no longer carries" % rel)
+        ok(rel in rtxt, "%s is linked from the README" % rel)
+    whyref = rd("references", "why.md") or ""
+    for want in ("demo-meta.json", "board_captions(meta)", "3,696", "±20%", "DEMO_SHAPE"):
+        ok(want in whyref, "references/why.md still documents the audit hop %r" % want)
+    walk = rd("references", "walkthrough.md") or ""
+    ok("COLLISION: T01 owns src/store.py" in walk and "FOLD REFUSED" in walk
+       and "FANOUT_MOCK_DELAY" in walk,
+       "references/walkthrough.md carries the verbatim refusals and the GIF's hold knob")
+    # the banner is the one docs image no script draws, so its provenance is a file and a gate
+    bb = os.path.join(ROOT, "docs", "banner.png")
+    ok(os.path.isfile(bb), "docs/banner.png exists — the repo header art")
+    if os.path.isfile(bb):
+        kb = os.path.getsize(bb) / 1024.0
+        ok(20 <= kb <= 900, "docs/banner.png is %.0f KB (a header, not a 2 MB download)" % kb)
+        ok("Illustration" in (rtxt.splitlines()[2] if len(rlines) > 2 else ""),
+           "the banner's alt text says it is an illustration, so nobody reads it as a screenshot")
+    bp = rd("docs", "banner-prompt.md") or ""
+    ok("ImageGen" in bp and "#3fe0d5" in bp and "LANCZOS" in bp,
+       "docs/banner-prompt.md keeps the generator, the board's own palette and the resize recipe")
+
     # --- port docs, and the plugin mirror holding every piece (a wholly missing file, not drift)
     for rel in ("references/hosts.md", "references/host-facts.md",
                 "tools/install.sh", "tools/install.ps1"):
@@ -590,6 +635,14 @@ def main():
                 if re.match(r"^(?:[A-Za-z]:[/\\]|[/~$])", tok):
                     ok(False, "%s:%d: absolute installer reference %r" % (rel, lineno, tok))
     ok(len(fails) == before, "%d published files carry no machine-local path" % len(files))
+
+    # --- the count the docs advertise is this gate's own, so it cannot go stale -----------
+    n0 = len(oks)
+    for f in ("README.md", "CONTRIBUTING.md"):
+        m = re.search(r"REPO\s+pass=(\d+)", rd(f) or "")
+        ok(m is not None and int(m.group(1)) == n0 + 2,
+           "%s advertises REPO pass=%s, but the gate now has %d passes — update the docs"
+           % (f, m.group(1) if m else "absent", n0 + 2))
 
     print("REPO pass=%d fail=%d" % (len(oks), len(fails)))
     for f in fails:

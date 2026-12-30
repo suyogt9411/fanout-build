@@ -8,8 +8,9 @@ task, which is `SKILL.md`'s job).
 One Agent Skill: `fanout-build`. `SKILL.md` is the decision procedure; `references/` holds the
 material loaded on demand — the MCP contract (`api.md`), the per-host runbook (`hosts.md`), the
 cited host matrix (`host-facts.md`), the board (`monitor.md`), split rules (`kinds.md`, `grow.md`)
-and the cited prior-art ledger (`prior-art.md`), plus the runbook a
-collaborator follows to probe a host this box has never seen (`host-checklist.md`);
+and the cited prior-art ledger (`prior-art.md`), the case study the README compresses (`why.md`), the
+run behind the pictures (`walkthrough.md`), plus the runbook a collaborator follows to probe a host
+this box has never seen (`host-checklist.md`);
 `scripts/` is the engine (`fan.py`), the host adapter (`hosts.py`), the monitor board (`watch.py` +
 `monitor.html`) and its audits (`jar.py` contrast, `motion.js` animation, `snap.py` capture,
 `gif.js` the docs loop).
@@ -101,6 +102,25 @@ report the README and `CONTRIBUTING.md` ask outsiders to run.
    against. Counts are gated exactly, bytes and wall clock within ±20%, and CI compares the run's shape
    across platforms. So a new claim means a new measurement beside it: typing `5 units` over a 7-entry
    run is the defect this rule exists because it caught.
+
+13. **The README is a front page, not a paper, and `tools/check_repo.py` keeps it one.** Shape gates:
+    ≤260 lines, ≤2,600 words, a picture above the first code fence, a fence inside the first 40 lines,
+    ≥4 embedded frames, and `## Sixty seconds` before `## Why this exists` — measured against a census of
+    fourteen popular agent/dev-tool READMEs (codex 519 words, vite 442, paru 463, playwright 1453), all
+    of them under this cap. The case study lives in `references/why.md` and `references/walkthrough.md`,
+    and the gates hold both ends: each must exist, be linked from the README, and keep the audit-chain
+    tokens (`demo-meta.json`, `board_captions(meta)`, `3,696`, `±20%`, `DEMO_SHAPE`) and the verbatim
+    refusals. So prose that leaves the README has to land somewhere gated, not vanish. `docs/banner.png`
+    is the one `docs/` image no script draws: it stays between 20 KB and 900 KB, its alt text says
+    `Illustration` so nobody reads art as a screenshot, and `docs/banner-prompt.md` keeps the generator,
+    the board's own hexes from `scripts/monitor.html` and the resize recipe. Regenerate art with the
+    image tool, never by hand-editing pixels, and never put a screenshot there — the four real frames are
+    `docs/board-run.png`.
+    Every one of those gates was mutation-tested before it was trusted: refilling the README with a long
+    section, deleting the 60-second block, dropping two frames, moving the argument above the start,
+    relabelling the art as a screenshot, stubbing `docs/banner.png` to 1 KB, deleting an audit token from
+    `references/why.md`, quoting a stale gate count — fourteen mutations, each caught by a named FAIL and
+    each restored afterwards, so a green run means the gate can see the damage it claims to prevent.
 
 ## Checks before committing
 
