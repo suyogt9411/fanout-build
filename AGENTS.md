@@ -107,7 +107,7 @@ report the README and `CONTRIBUTING.md` ask outsiders to run.
     ≤260 lines, ≤2,600 words, a picture above the first code fence, a fence inside the first 40 lines,
     ≥4 embedded frames, `## Three commands` before `## Why this exists`, no heading carrying an ungated
     number, and exactly three command lines in the lead block — measured against a census of
-    fourteen popular agent/dev-tool READMEs (codex 519 words, vite 442, paru 463, playwright 1453), all
+    fifteen popular agent/dev-tool READMEs (codex 519 words, vite 442, paru 463, playwright 1453), all
     of them under this cap. The case study lives in `references/why.md` and `references/walkthrough.md`,
     and the gates hold both ends: each must exist, be linked from the README, and keep the audit-chain
     tokens (`demo-meta.json`, `board_captions(meta)`, `3,696`, `±20%`, `DEMO_SHAPE`) and the verbatim
@@ -126,13 +126,24 @@ report the README and `CONTRIBUTING.md` ask outsiders to run.
     Every one of those gates was mutation-tested before it was trusted: refilling the README with a long
     section, gutting the three-command block, dropping two frames, moving the argument above the start,
     relabelling the art as a screenshot, stubbing `docs/banner.png` to 1 KB, deleting an audit token from
-    `references/why.md`, quoting a stale gate count — fourteen mutations, each caught by a named FAIL and
-    each restored afterwards, so a green run means the gate can see the damage it claims to prevent.
-    The band is 27 `ok()` call sites; the gate's own count moved 323 -> 394 with it, because the per-link
-    and per-published-file loops iterate over the two new docs and the links that reach them. `REPO
-    pass=N` in the README and `CONTRIBUTING.md` is that count, and it is a gate now, so the number in the
-    docs is measured at the commit that prints it — a claim of "+N gates" belongs in a commit message
-    only beside both counts, never as a guess.
+    `references/why.md`, quoting a stale gate count, restoring the `## Sixty seconds` heading, growing the
+    lead block to four commands — 21 mutations, each caught by a named FAIL and each restored afterwards,
+    so a green run means the gate can see the damage it claims to prevent. The harness lives in `out/`
+    (gitignored, like every measurement) and its stale-count case reads the number out of the README
+    instead of hardcoding it, so it cannot rot into an assertion about a string that no longer exists.
+    The band is 32 `ok()` call sites — 27 for the front page and the two reference docs, 5 for the
+    link-share card — and the gate's own count moved 323 -> 401 with it, because the per-link and
+    per-published-file loops iterate over the new docs and the links that reach them. `REPO pass=N` in the
+    README and `CONTRIBUTING.md` is that count, and it is a gate now, so the number in the docs is
+    measured at the commit that prints it — a claim of "+N gates" belongs in a commit message only beside
+    both counts, never as a guess.
+    `docs/social-preview.png` is the 1200x630 card GitHub renders when the repo URL is pasted somewhere, a
+    centre crop of the banner rather than a second render so the two cannot drift. GitHub has no REST route
+    for it (GET/POST/PUT/PATCH on `/repos/{owner}/{repo}/social_preview` all answer 404 with `admin: true`,
+    verified 2026-12-30; the string is absent from `docs.github.com/en/rest/repos/repos.md`), so the file
+    ships and a human uploads it from **Settings -> General -> Social preview**. A gate on the artifact is
+    the part an API call could never have given: a green run means the card still exists, is still the
+    right shape, still fits the 1 MB cap, and is still derived from the committed banner.
 
 ## Checks before committing
 

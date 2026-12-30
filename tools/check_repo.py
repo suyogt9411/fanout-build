@@ -21,6 +21,7 @@ import os
 import re
 import shutil
 import subprocess
+import struct
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -594,6 +595,22 @@ def main():
     bp = rd("docs", "banner-prompt.md") or ""
     ok("ImageGen" in bp and "#3fe0d5" in bp and "LANCZOS" in bp,
        "docs/banner-prompt.md keeps the generator, the board's own palette and the resize recipe")
+
+    # GitHub renders a link-share card at 1200x630 and caps the upload at 1 MB, and there is no REST
+    # route for it (verified 2026-12-30: GET/POST/PUT/PATCH /repos/{owner}/{repo}/social_preview all
+    # answer 404 with admin rights on the repo, and the string is absent from
+    # docs.github.com/en/rest/repos/repos.md) — so the artifact ships in the repo and a human uploads it.
+    sp = os.path.join(ROOT, "docs", "social-preview.png")
+    ok(os.path.isfile(sp), "docs/social-preview.png exists — the card a shared link renders")
+    if os.path.isfile(sp):
+        raw = open(sp, "rb").read()
+        wh = struct.unpack(">II", raw[16:24]) if raw[:8] == b"\x89PNG\r\n\x1a\n" and len(raw) > 24 else (0, 0)
+        ok(wh == (1200, 630), "docs/social-preview.png is %dx%d (GitHub's card is 1200x630)" % wh)
+        ok(len(raw) <= 1024 * 1024, "docs/social-preview.png is %.0f KB (GitHub caps the upload at 1 MB)"
+           % (len(raw) / 1024.0))
+        ok(os.path.getsize(os.path.join(ROOT, "docs", "banner.png")) >= len(raw),
+           "the card is a crop of the banner, not a second render of it")
+        ok("social-preview" in bp, "docs/banner-prompt.md documents the crop and where the upload goes")
 
     # --- port docs, and the plugin mirror holding every piece (a wholly missing file, not drift)
     for rel in ("references/hosts.md", "references/host-facts.md",

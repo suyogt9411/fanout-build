@@ -75,7 +75,7 @@ python -I scripts/hosts.py selftest      # SELFTEST pass=359 fail=0
 python -I scripts/watch.py check         # CHECK   pass=66  fail=0
 python -I scripts/jar.py                 # JAR     fail=0
 bash tools/host_probe.sh                 # PROBE   verdict=pass, on the mock host
-python tools/check_repo.py               # REPO    pass=396 fail=0
+python tools/check_repo.py               # REPO    pass=401 fail=0
 python tools/sync_plugin.py --check      # SYNC    drift=0
 ```
 

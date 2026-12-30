@@ -67,3 +67,24 @@ board's hexes.
 A second direction was generated — isometric cube, three glowing ribbons braiding into a folded sheet,
 far more negative space. It reads better as a social card and worse as an explanation: the ribbons do
 not show a worker, a gate or a refusal. Kept here as the description of what was tried, not in `docs/`.
+
+## Social preview card — `docs/social-preview.png`
+
+The same art at the size GitHub renders when the repo URL is pasted into a chat or a feed: **1200x630**,
+under the 1 MB cap. It is a centre crop of `docs/banner.png` (686 -> 630 px, 28 px lost top and bottom),
+so nothing is re-generated and the two images cannot drift apart:
+
+```bash
+python -I -c "from PIL import Image; im=Image.open('docs/banner.png'); t=(im.height-630)//2; \
+im.crop((0,t,im.width,t+630)).save('docs/social-preview.png', optimize=True)"
+```
+
+The crop costs nothing visually: the orchestrator, all six worker cards, the threads and the folded
+digest sit in the middle band, and what is trimmed is empty glow.
+
+**There is no API for this.** `GET`, `POST`, `PUT` and `PATCH` on `/repos/{owner}/{repo}/social_preview`
+all return `404 Not Found` against this repo with `admin: true` on the token (checked 2026-12-30), and the
+string does not appear anywhere in `docs.github.com/en/rest/repos/repos.md`. GitHub exposes social
+preview only in the web UI: **Settings -> General -> Social preview -> Upload image**, then **Save**.
+`tools/check_repo.py` gates the file's existence, its exact `1200x630` header, the 1 MB cap, and that the
+banner is never smaller than the crop derived from it.
